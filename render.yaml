@@ -1,0 +1,74 @@
+# Render Blueprint: one free web service runs the API and serves the built website.
+# In Render: New > Blueprint > pick this repo, then fill in the values marked `sync: false`.
+services:
+  - type: web
+    name: artisan-bakery
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: cd client && npm ci --include=dev && npm run build && cd ../server && npm ci --omit=dev
+    startCommand: cd server && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: JWT_EXPIRE
+        value: 7d
+      - key: JWT_SECRET
+        generateValue: true
+      # First start only: fills an empty database with the demo store.
+      - key: SEED_IF_EMPTY
+        value: "true"
+      # Password for admin@bakery.com. Read it in the service's Environment tab.
+      - key: SEED_ADMIN_PASSWORD
+        generateValue: true
+      # The website and API share one address, so the browser uses a relative path.
+      - key: VITE_API_URL
+        value: /api
+
+      # Render's free plan blocks SMTP ports 465 and 587; Mailtrap also listens on 2525.
+      - key: MAILTRAP_HOST
+        value: sandbox.smtp.mailtrap.io
+      - key: MAILTRAP_PORT
+        value: "2525"
+      - key: MAIL_FROM
+        value: Artisan Bakery <noreply@artisanbakery.test>
+
+      # Off for now: order emails (saves Mailtrap quota) and eSewa.
+      - key: ORDER_EMAILS_ENABLED
+        value: "false"
+      - key: ESEWA_ENABLED
+        value: "false"
+      # To bring eSewa back, set ESEWA_ENABLED to "true" and uncomment these public sandbox values:
+      # - key: ESEWA_PRODUCT_CODE
+      #   value: EPAYTEST
+      # - key: ESEWA_SECRET_KEY
+      #   value: 8gBm/:&EnhH.1/q
+      # - key: ESEWA_GATEWAY_URL
+      #   value: https://rc-epay.esewa.com.np/api/epay/main/v2/form
+      # - key: ESEWA_STATUS_CHECK_URL
+      #   value: https://rc.esewa.com.np/api/epay/transaction/status/
+
+      - key: KHALTI_BASE_URL
+        value: https://dev.khalti.com/api/v2/
+
+      # Asked for once, when the Blueprint is created
+      - key: MONGODB_URI
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: MAILTRAP_USER
+        sync: false
+      - key: MAILTRAP_PASS
+        sync: false
+      - key: KHALTI_SECRET_KEY
+        sync: false
