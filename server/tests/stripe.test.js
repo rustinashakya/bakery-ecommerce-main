@@ -9,6 +9,7 @@ import { emailService } from '../src/services/email.service.js';
 import { expireStaleEsewaOrders } from '../src/services/order.service.js';
 import { invalidateSettingsCache } from '../src/services/settings.service.js';
 import { resetStripeClient, setStripeClient } from '../src/services/stripe.service.js';
+import { reconcileOpenStripeSessions } from '../src/services/stripePayment.service.js';
 import {
   addToCart, adminAgent, app, createCoupon, createProduct, customerAgent, flush, orderBody, request, useTestDb,
 } from './helpers/index.js';
@@ -586,5 +587,54 @@ describe('settings', () => {
     setKey(KEY);
     expect((await saveSettings(admin, others)).status).toBe(200);
     expect((await saveSettings(admin, { stripeEnabled: false })).status).toBe(400);
+  });
+});
+
+describe('customer pays but never returns from Stripe', () => {
+  const later = () => new Date(Date.now() + 31 * MIN);
+
+  test('the job records the payment before the expiry job can cancel the order', async () => {
+    const { order, payment, product } = await stripeOrder();
+    pay(payment.sessionId);
+    expect(await reconcileOpenStripeSessions(later())).toBe(1);
+    expect(await expireStaleEsewaOrders(later())).toBe(0);
+    expect(await dbOrder(order)).toMatchObject({ status: 'Pending', isPaid: true, paymentStatus: 'Paid' });
+    expect(await stockOf(product)).toBe(8);
+    expect(await reconcileOpenStripeSessions(later())).toBe(0);
+    expect(await stockOf(product)).toBe(8);
+  });
+
+  test('an unpaid session changes nothing and can still be paid', async () => {
+    const { order } = await stripeOrder();
+    expect(await reconcileOpenStripeSessions()).toBe(0);
+    expect(await dbOrder(order)).toMatchObject({ status: 'Pending', isPaid: false, paymentStatus: 'Pending' });
+  });
+
+  test('paid after the order was cancelled → Refund Due', async () => {
+    const { order, payment, agent } = await stripeOrder();
+    expect((await agent.patch(`/api/orders/${order._id}/cancel`).send({ reason: 'Changed my mind' })).status).toBe(200);
+    pay(payment.sessionId);
+    expect(await reconcileOpenStripeSessions()).toBe(1);
+    expect(await dbOrder(order)).toMatchObject({ status: 'Cancelled', isPaid: true, paymentStatus: 'Refund Due' });
+  });
+
+  test('a wrong amount is never recorded, and is checked only once', async () => {
+    const { order, payment } = await stripeOrder();
+    pay(payment.sessionId, { amount_total: 100 });
+    expect(await reconcileOpenStripeSessions()).toBe(0);
+    const checks = retrieves.length;
+    expect(await reconcileOpenStripeSessions()).toBe(0);
+    expect(retrieves).toHaveLength(checks);
+    expect((await dbOrder(order)).isPaid).toBe(false);
+  });
+
+  test('a Stripe outage is left for the next run', async () => {
+    const { order, payment } = await stripeOrder();
+    pay(payment.sessionId);
+    retrieveError = stripeError('down');
+    expect(await reconcileOpenStripeSessions()).toBe(0);
+    retrieveError = null;
+    expect(await reconcileOpenStripeSessions()).toBe(1);
+    expect((await dbOrder(order)).isPaid).toBe(true);
   });
 });

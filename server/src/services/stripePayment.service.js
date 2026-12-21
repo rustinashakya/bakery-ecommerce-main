@@ -176,3 +176,38 @@ export async function verifyStripePayment({ sessionId }, now = new Date()) {
     },
   ]);
 }
+
+/**
+ * Record card payments whose customer never came back from Stripe (closed tab, lost connection), including
+ * ones paid after the order was cancelled or switched to COD. Runs before the expiry job.
+ * Only looks at sessions from the last 24 h. Returns the number of payments recorded.
+ */
+export async function reconcileOpenStripeSessions(now = new Date()) {
+  const orders = await Order.find({
+    isPaid: false,
+    'stripe.sessionId': { $type: 'string' },
+    'stripe.status': 'open',
+    'stripe.expiresAt': { $gt: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
+  })
+    .sort({ 'stripe.expiresAt': 1 })
+    .limit(50)
+    .select('stripe.sessionId')
+    .lean();
+  let recorded = 0;
+  for (const { _id, stripe } of orders) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const { alreadyProcessed } = await verifyStripePayment({ sessionId: stripe.sessionId }, now);
+      if (!alreadyProcessed) recorded += 1;
+    } catch (err) {
+      if (err.code === 'ORDER_EXPIRED') recorded += 1; // paid too late: now Refund Due
+      else if (err.code === 'PAYMENT_AMOUNT_MISMATCH') {
+        // Already logged; needs a person, so don't check it again.
+        // eslint-disable-next-line no-await-in-loop
+        await Order.updateOne({ _id, isPaid: false }, { $set: { 'stripe.status': 'mismatch' } });
+      } else if (err.code === 'PAYMENT_GATEWAY_UNAVAILABLE' && !err.notFound) break; // Stripe is unreachable: next run
+      else if (!(err instanceof AppError)) console.error('[stripe] check failed:', String(_id), err.message);
+    }
+  }
+  return recorded;
+}

@@ -1272,7 +1272,7 @@ Client                      Server                               eSewa
   │◄── 200 {order paid} ──────────────────│                         │
   │ → /order-confirmation/:id
 Failure: eSewa → failure_url?orderId=… → POST /payments/esewa/failure → "Try again" → POST /payments/esewa/initiate (new uuid)
-Expiry: server job every 5 min cancels unpaid eSewa orders older than 30 min.
+Expiry: server job every 5 min cancels unpaid online orders past `expiresAt`. Before that, the same job asks Stripe about open card sessions, so a customer who paid but never returned still gets a paid order.
 ```
 
 ---

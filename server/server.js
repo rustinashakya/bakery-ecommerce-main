@@ -4,6 +4,7 @@ import { EXPIRY_JOB_INTERVAL_MS } from './src/config/business.js';
 import app from './src/app.js';
 import { seedIfEmpty } from './seed/seed.js';
 import { expireStaleEsewaOrders } from './src/services/order.service.js';
+import { reconcileOpenStripeSessions } from './src/services/stripePayment.service.js';
 
 async function start() {
   assertEnv();
@@ -15,12 +16,15 @@ async function start() {
 
   if (env.SEED_IF_EMPTY) await seedIfEmpty();
 
-  // Unpaid eSewa order expiry job — server only, never in app.js / tests.
+  // Record finished card payments, then expire unpaid online orders — server only, never in app.js / tests.
   let timer = null;
   if (!env.isTest) {
     const runJob = () =>
-      expireStaleEsewaOrders()
-        .then((n) => n && console.log(`[jobs] expired ${n} unpaid eSewa order(s)`))
+      (env.STRIPE_SECRET_KEY ? reconcileOpenStripeSessions() : Promise.resolve(0))
+        .then((n) => n && console.log(`[jobs] recorded ${n} card payment(s)`))
+        .catch((err) => console.error('[jobs] card payment check failed:', err.message))
+        .then(() => expireStaleEsewaOrders())
+        .then((n) => n && console.log(`[jobs] expired ${n} unpaid online order(s)`))
         .catch((err) => console.error('[jobs] expiry failed:', err.message));
     runJob();
     timer = setInterval(runJob, EXPIRY_JOB_INTERVAL_MS);
