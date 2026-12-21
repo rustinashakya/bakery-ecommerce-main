@@ -10,6 +10,7 @@ import PriceBreakdown from '../../components/cart/PriceBreakdown';
 import CouponForm from '../../components/cart/CouponForm';
 import { lineOptions } from '../../utils/cart';
 import AddressForm from '../../components/checkout/AddressForm';
+import ConfirmEmailPanel from '../../components/checkout/ConfirmEmailPanel';
 import EsewaRedirectForm from '../../components/checkout/EsewaRedirectForm';
 import KhaltiRedirect from '../../components/checkout/KhaltiRedirect';
 import StripeRedirect from '../../components/checkout/StripeRedirect';
@@ -62,7 +63,8 @@ function ChoiceCard({ checked, onChange, name, value, icon: Icon, title, descrip
 
 export default function Checkout() {
   const { cart, items, loading: cartLoading, error: cartError, setFulfillmentType, refresh } = useCart();
-  const { user } = useAuth();
+  const { user, refresh: refreshUser } = useAuth();
+  const needsEmailConfirm = user?.role === 'customer' && user.isEmailVerified === false;
   const toast = useToast();
   const navigate = useNavigate();
   const { settings, limits, loading: settingsLoading, error: settingsError, reload: reloadSettings } = useSettings();
@@ -221,6 +223,10 @@ export default function Checkout() {
           await refresh().catch(() => {});
           break;
         }
+        case 'EMAIL_NOT_VERIFIED':
+          await refreshUser().catch(() => {}); // shows the confirm-email panel
+          setFormError(err.message);
+          break;
         case 'FULFILLMENT_UNAVAILABLE':
         case 'PAYMENT_METHOD_UNAVAILABLE':
         case 'CITY_NOT_SERVICEABLE':
@@ -473,7 +479,8 @@ export default function Checkout() {
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /> {formError}
             </p>
           )}
-          <Button size="lg" className="w-full" onClick={place} loading={placing} disabled={belowMinimum || !chosenSlot || (type === 'delivery' && !chosenAddress)}>
+          {needsEmailConfirm && <ConfirmEmailPanel />}
+          <Button size="lg" className="w-full" onClick={place} loading={placing} disabled={needsEmailConfirm || belowMinimum || !chosenSlot || (type === 'delivery' && !chosenAddress)}>
             {paymentMethod === 'COD' ? `Place order · ${formatNPR(pricing.total)}` : `Pay ${formatNPR(pricing.total)} ${paymentMethod === 'Stripe' ? 'by card' : `with ${paymentMethod}`}`}
           </Button>
           <p className="text-center text-xs text-muted">

@@ -39,7 +39,7 @@ Customers browse cakes, breads and pastries, personalise cakes (flavour, sponge,
 - Checkout with delivery or pickup, 2-hour time slots, saved addresses and promo codes.
 - Pay by card (Stripe), Khalti or Cash on Delivery (eSewa can be switched on). Unpaid online orders can be retried, switched to Cash on Delivery or paid later within the payment window.
 - Order history, order status timeline, printable invoice, cancel while pending.
-- Account: email verification link at signup, profile, addresses, password change, forgot/reset password by email.
+- Account: email verification link at signup (needed before the first order), profile, addresses, password change, forgot/reset password by email.
 
 **Admins**
 - Dashboard with revenue, order counts, top products, payment breakdown and low-stock alerts.

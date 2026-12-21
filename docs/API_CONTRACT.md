@@ -492,7 +492,7 @@ Validation reused below:
 - `phone`: optional, `^(\+977)?9[78]\d{8}$`; empty string → unset.
 
 ### 4.1 `POST /auth/register` — public, auth limiter
-v1.4: the user is created with `isEmailVerified: false` and exactly one email is sent: the verification email, link `${CLIENT_URL}/verify-email/<token>` (token valid 24 h). The welcome email is no longer sent. An unverified user can still log in and check out.
+v1.4: the user is created with `isEmailVerified: false` and exactly one email is sent: the verification email, link `${CLIENT_URL}/verify-email/<token>` (token valid 24 h). The welcome email is no longer sent. An unverified user can log in but cannot place an order (`403 EMAIL_NOT_VERIFIED`, §10.2).
 Body:
 ```json
 { "name": "Sita Sharma", "email": "sita@bakery.com", "password": "Customer@1234", "phone": "9841234567" }
@@ -903,6 +903,8 @@ Query: `fulfillmentType` (required: `delivery` | `pickup`), `from` (optional `YY
 (Examples abbreviated — every slot of the type is listed for every date.) Empty cart → `400 EMPTY_CART`.
 
 ### 10.2 `POST /orders` — customer — place order from server cart
+
+Customers must have a confirmed email, otherwise `403 EMAIL_NOT_VERIFIED` (checked before validation; nothing is changed).
 Body:
 ```json
 {
@@ -1612,6 +1614,7 @@ Changed in v1.2: an empty or whitespace coupon code is now `400 VALIDATION_ERROR
 | 401 | `TOKEN_INVALID` | bad/expired JWT, user deleted, or token issued before password change |
 | 401 | `INVALID_CREDENTIALS` | wrong email/password or wrong current password |
 | 403 | `FORBIDDEN` | role not allowed / not resource owner |
+| 403 | `EMAIL_NOT_VERIFIED` | customer must confirm their email before placing an order |
 | 404 | `ROUTE_NOT_FOUND` | unknown route |
 | 404 | `USER_NOT_FOUND`, `ADDRESS_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `IMAGE_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `CART_ITEM_NOT_FOUND`, `ORDER_NOT_FOUND`, `REVIEW_NOT_FOUND`, `COUPON_NOT_FOUND`* | resource missing (*`COUPON_NOT_FOUND` is **400** when applying a code, 404 on admin `/coupons/:id`) |
 | 409 | `EMAIL_TAKEN` | register with existing email |

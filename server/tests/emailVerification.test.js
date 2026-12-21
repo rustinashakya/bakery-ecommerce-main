@@ -113,14 +113,18 @@ describe('signup', () => {
   });
 
   test('an account created before this field existed is reported as false, not missing', async () => {
-    const agent = await loginAgent(await createUser());
+    const old = await createUser();
+    await User.collection.updateOne({ _id: old._id }, { $unset: { isEmailVerified: '' } });
+    const agent = await loginAgent(old);
     expect((await agent.get('/api/auth/me')).body.data.user.isEmailVerified).toBe(false);
   });
 
-  test('an unverified customer can log in and order', async () => {
-    await signUp();
+  test('a new customer can log in but can order only after opening the link', async () => {
+    const { token } = await signUp();
     const agent = await loginAgent({ email: EMAIL });
     await addToCart(agent, await createProduct());
+    expect((await agent.post('/api/orders').send(orderBody())).status).toBe(403);
+    await verify(token);
     expect((await agent.post('/api/orders').send(orderBody())).status).toBe(201);
   });
 });
@@ -238,7 +242,9 @@ describe('POST /api/auth/resend-verification', () => {
   });
 
   test('works for an older account that never had a link', async () => {
-    const agent = await loginAgent(await createUser());
+    const old = await createUser();
+    await User.collection.updateOne({ _id: old._id }, { $unset: { isEmailVerified: '' } });
+    const agent = await loginAgent(old);
     expect((await resend(agent)).status).toBe(200);
     expect((await verify(await lastToken())).status).toBe(200);
   });

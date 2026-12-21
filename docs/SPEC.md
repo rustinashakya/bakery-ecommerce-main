@@ -146,7 +146,7 @@ Acceptance criteria (AC) are testable statements. "Server" means the Express API
 **US-A7 Verify email (v1.4).** After signup I receive one email with a link `${CLIENT_URL}/verify-email/<token>` (32 random bytes hex, only the SHA-256 hash stored, valid 24 h, single use).
 - AC1: `POST /auth/verify-email/:token` sets `isEmailVerified = true`; it does not log anyone in. Bad, expired or used token → `400 VERIFY_TOKEN_INVALID`.
 - AC2: `POST /auth/resend-verification` (logged in) issues a new link and invalidates the old one; already verified → 200 with no email; within 60 s of the previous link → `429 RATE_LIMITED`.
-- AC3: Unverified users can still log in and check out; the client shows a reminder.
+- AC3: Unverified customers can log in and fill a cart, but cannot place an order (`403 EMAIL_NOT_VERIFIED`); checkout shows how to confirm. Orders placed earlier can still be paid or cancelled.
 
 **US-A5 Profile.** I can edit `name` and `phone` (not email, not role). I can change my password by providing `currentPassword` (wrong → `401 INVALID_CREDENTIALS`).
 
@@ -1153,7 +1153,7 @@ Steps:
 
 Overrides earlier sections where they conflict.
 
-- **Email verification** (US-A7, §11, §12.1): `isEmailVerified` is false at signup; register sends the verification email in place of the welcome email; `POST /auth/verify-email/:token` and `POST /auth/resend-verification` are specified in API_CONTRACT §4.8A–4.8B; error `VERIFY_TOKEN_INVALID`. A successful password reset also verifies the email. Unverified users are never blocked. Seeded users are verified.
+- **Email verification** (US-A7, §11, §12.1): `isEmailVerified` is false at signup; register sends the verification email in place of the welcome email; `POST /auth/verify-email/:token` and `POST /auth/resend-verification` are specified in API_CONTRACT §4.8A–4.8B; error `VERIFY_TOKEN_INVALID`. A successful password reset also verifies the email. Unverified customers can sign in but cannot place an order (`403 EMAIL_NOT_VERIFIED`). Seeded users are verified.
 - **`ORDER_EMAILS_ENABLED`** (env, boolean): default false; when `NODE_ENV=test` and unset, true. When false, order confirmation and status-update emails are not queued, sent or logged (at most one startup log line). Auth emails always go out. Kept off to preserve the Mailtrap sandbox quota.
 - **`ESEWA_ENABLED`** (env, boolean): default false; when `NODE_ENV=test` and unset, true. `esewaAvailable` = this value. The effective `esewaEnabled` = stored setting AND `esewaAvailable`, used wherever the toggle is enforced and in public and admin settings output; the stored value is never modified. When unavailable, new eSewa orders and `/payments/esewa/initiate` are refused as if the admin toggle were off; verify, status and failure for existing orders keep working; `PUT /admin/settings` ignores `esewaEnabled`; the "at least one payment method" rule uses effective values; `ESEWA_SECRET_KEY` is required at startup only when `ESEWA_ENABLED` is true.
 - **Client:** when `esewaEnabled` is false no customer-facing page offers or mentions eSewa (checkout option omitted, default method is the first enabled one, nothing shown before settings load, footer and copy mention Khalti instead); Store Settings hides the eSewa toggle when `esewaAvailable` is false; existing eSewa orders still display their method, and unpaid ones offer switching to Cash on Delivery instead of paying. A reminder banner prompts unverified users to confirm their email and resend the link.

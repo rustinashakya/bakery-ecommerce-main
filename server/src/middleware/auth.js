@@ -49,4 +49,12 @@ export const authorize = (...roles) => (req, res, next) => {
   return next();
 };
 
+/** Customers must confirm their email before ordering. Use after protect. */
+export function requireVerifiedEmail(req, res, next) {
+  if (req.user.role === 'customer' && !req.user.isEmailVerified) {
+    return next(new AppError(403, 'EMAIL_NOT_VERIFIED', 'Please confirm your email before placing an order'));
+  }
+  return next();
+}
+
 export const isAdmin = (req) => req.user?.role === 'admin';

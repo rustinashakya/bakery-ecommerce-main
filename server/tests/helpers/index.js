@@ -55,6 +55,7 @@ export async function createUser(overrides = {}) {
     email: (overrides.email || `user${n}@example.com`).toLowerCase(),
     password: await fastHash(overrides.password || PASSWORD),
     role: overrides.role || 'customer',
+    isEmailVerified: overrides.isEmailVerified ?? true, // ordering needs a confirmed email
     addresses: [],
     wishlist: [],
     createdAt: now,
