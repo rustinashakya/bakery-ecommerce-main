@@ -40,6 +40,7 @@ const storeSettingsSchema = new Schema(
     serviceableCities: { type: [String], default: () => [...d.serviceableCities] },
     esewaEnabled: { type: Boolean, default: d.esewaEnabled },
     khaltiEnabled: { type: Boolean, default: d.khaltiEnabled },
+    stripeEnabled: { type: Boolean, default: d.stripeEnabled },
     codEnabled: { type: Boolean, default: d.codEnabled },
 
     defaultLeadTimeHours: int(d.defaultLeadTimeHours, 0, 168),

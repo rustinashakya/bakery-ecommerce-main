@@ -68,6 +68,7 @@ export const settingsPatchSchema = z.object({
   pickupEnabled: z.boolean().optional(),
   esewaEnabled: z.boolean().optional(),
   khaltiEnabled: z.boolean().optional(),
+  stripeEnabled: z.boolean().optional(),
   codEnabled: z.boolean().optional(),
   pricesIncludeTax: z.boolean().optional(),
   deliveryFee: int(0, 5000).optional(),

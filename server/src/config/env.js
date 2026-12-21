@@ -4,8 +4,8 @@ import dotenv from 'dotenv';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Switches set outside .env. In tests only these count, so a developer's .env can't change test results.
-const { ORDER_EMAILS_ENABLED, ESEWA_ENABLED } = process.env;
+// Values set outside .env. In tests only these count, so a developer's .env can't change test results.
+const { ORDER_EMAILS_ENABLED, ESEWA_ENABLED, STRIPE_SECRET_KEY } = process.env;
 
 // Existing process.env values (e.g. NODE_ENV=test set by cross-env/Jest) are never overridden.
 dotenv.config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
@@ -70,6 +70,8 @@ export const env = {
   // Khalti KPG-2 (sandbox by default). Secret key from test-admin.khalti.com; never sent to the client.
   KHALTI_SECRET_KEY: process.env.KHALTI_SECRET_KEY || '',
   KHALTI_BASE_URL: (process.env.KHALTI_BASE_URL || 'https://dev.khalti.com/api/v2/').replace(/\/*$/, '/'),
+  // Stripe secret key; never sent to the client. Empty = card payments are unavailable.
+  STRIPE_SECRET_KEY: ((isTest ? STRIPE_SECRET_KEY : process.env.STRIPE_SECRET_KEY) || '').trim(),
 };
 
 /** Fail fast on missing critical configuration (not in test). */

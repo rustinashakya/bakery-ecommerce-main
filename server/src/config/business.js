@@ -25,9 +25,9 @@ export const AUTO_EXPIRE_REASON = 'Payment not completed';
 export const ROLES = ['customer', 'admin'];
 export const ORDER_STATUSES = ['Pending', 'Confirmed', 'Baking', 'Out for Delivery', 'Ready for Pickup', 'Delivered', 'Cancelled'];
 export const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refund Due', 'Refunded'];
-export const PAYMENT_METHODS = ['eSewa', 'Khalti', 'COD'];
+export const PAYMENT_METHODS = ['eSewa', 'Khalti', 'Stripe', 'COD'];
 /** Online gateways: payment window, verify-before-stock, switch-to-COD, Refund Due on late payment. */
-export const ONLINE_PAYMENT_METHODS = ['eSewa', 'Khalti'];
+export const ONLINE_PAYMENT_METHODS = ['eSewa', 'Khalti', 'Stripe'];
 export const isOnlineMethod = (m) => ONLINE_PAYMENT_METHODS.includes(m);
 export const FULFILLMENT_TYPES = ['delivery', 'pickup'];
 export const DIETARY_TAGS = ['Eggless', 'Vegan', 'Gluten-Free', 'Sugar-Free'];

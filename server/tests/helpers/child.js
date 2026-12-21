@@ -29,6 +29,7 @@ export async function inChild(code, vars = {}) {
       SEED_ADMIN_PASSWORD: '',
       ORDER_EMAILS_ENABLED: '',
       ESEWA_ENABLED: '',
+      STRIPE_SECRET_KEY: '',
       JWT_SECRET: 'child-process-test-secret-not-for-production',
       ESEWA_SECRET_KEY: 'child-process-test-key',
       ...vars,

@@ -6,6 +6,7 @@ import { LoadingBlock } from '../../components/ui/Skeleton';
 import KitchenItems from '../../components/order/KitchenItems';
 import useApi from '../../hooks/useApi';
 import { ordersApi } from '../../api/services';
+import { paymentLabel, paymentName } from '../../utils/payment';
 import { formatDateTime, formatNPR, formatScheduledDate } from '../../utils/format';
 
 const slotText = (slot) => (slot ? slot.replace('-', '–') : '');
@@ -92,7 +93,7 @@ export default function KitchenSlip() {
         )}
 
         <section className="border-t-4 border-ink pt-3 text-xl font-extrabold">
-          {o.isPaid ? `Paid (${o.paymentMethod})` : o.paymentMethod === 'COD' ? `COD — collect ${formatNPR(o.pricing?.total)}` : `Awaiting ${o.paymentMethod} payment`}
+          {o.isPaid ? `Paid (${paymentLabel(o.paymentMethod)})` : o.paymentMethod === 'COD' ? `COD — collect ${formatNPR(o.pricing?.total)}` : `Awaiting ${paymentName(o.paymentMethod)} payment`}
           {o.status === 'Cancelled' && <span className="ml-2 rounded bg-danger px-2 py-0.5 text-base text-white">CANCELLED</span>}
         </section>
         <p className="mt-3 text-xs text-muted">Printed {formatDateTime(new Date().toISOString())}</p>

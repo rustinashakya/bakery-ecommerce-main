@@ -23,6 +23,8 @@ const EsewaSuccess = lazy(() => import('./pages/customer/EsewaSuccess'));
 const EsewaFailure = lazy(() => import('./pages/customer/EsewaFailure'));
 const KhaltiPay = lazy(() => import('./pages/customer/KhaltiPay'));
 const KhaltiReturn = lazy(() => import('./pages/customer/KhaltiReturn'));
+const StripePay = lazy(() => import('./pages/customer/StripePay'));
+const StripeReturn = lazy(() => import('./pages/customer/StripeReturn'));
 const Login = lazy(() => import('./pages/customer/Login'));
 const Register = lazy(() => import('./pages/customer/Register'));
 const ForgotPassword = lazy(() => import('./pages/customer/ForgotPassword'));
@@ -87,12 +89,14 @@ export default function App() {
                     <Route path="/payment/esewa/success" element={<EsewaSuccess />} />
                     <Route path="/payment/esewa/failure" element={<EsewaFailure />} />
                     <Route path="/payment/khalti/return" element={<KhaltiReturn />} />
+                    <Route path="/payment/stripe/return" element={<StripeReturn />} />
 
                     <Route element={<ProtectedRoute />}>
                       <Route path="/checkout" element={<Checkout />} />
                       <Route path="/order-confirmation/:orderId" element={<OrderConfirmation />} />
                       <Route path="/payment/esewa/pay/:orderId" element={<EsewaPay />} />
                       <Route path="/payment/khalti/pay/:orderId" element={<KhaltiPay />} />
+                      <Route path="/payment/stripe/pay/:orderId" element={<StripePay />} />
                       <Route path="/account" element={<AccountLayout />}>
                         <Route index element={<Navigate to="/account/orders" replace />} />
                         <Route path="orders" element={<Orders />} />

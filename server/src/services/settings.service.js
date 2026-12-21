@@ -58,11 +58,18 @@ function withDefaults(doc) {
 }
 
 /**
- * Settings as the shop sees them: eSewa counts as on only when ESEWA_ENABLED is on too.
- * Applied when reading, so the admin's stored choice is kept for when eSewa comes back.
+ * Settings as the shop sees them: eSewa counts as on only when ESEWA_ENABLED is on too,
+ * and Stripe only when it has a key. Applied when reading, so the admin's stored choice is kept.
  */
 const effective = (s) =>
-  Object.freeze({ ...s, esewaEnabled: s.esewaEnabled && env.ESEWA_ENABLED, esewaAvailable: env.ESEWA_ENABLED });
+  Object.freeze({
+    ...s,
+    esewaEnabled: s.esewaEnabled && env.ESEWA_ENABLED,
+    esewaAvailable: env.ESEWA_ENABLED,
+    stripeEnabled: s.stripeEnabled && !!env.STRIPE_SECRET_KEY,
+    stripeAvailable: !!env.STRIPE_SECRET_KEY,
+    stripeTestMode: /^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY),
+  });
 
 async function loadFromDb() {
   const defaults = cloneSettingsDefaults();
@@ -172,8 +179,8 @@ export function crossFieldIssues(s) {
   if (!s.deliveryEnabled && !s.pickupEnabled) {
     issues.push({ field: 'pickupEnabled', message: 'Enable delivery or pickup' });
   }
-  if (!s.esewaEnabled && !s.khaltiEnabled && !s.codEnabled) {
-    issues.push({ field: 'codEnabled', message: `Enable at least one payment method (${env.ESEWA_ENABLED ? 'eSewa, ' : ''}Khalti or Cash on Delivery)` });
+  if (!s.esewaEnabled && !s.khaltiEnabled && !s.stripeEnabled && !s.codEnabled) {
+    issues.push({ field: 'codEnabled', message: `Enable at least one payment method (${s.stripeAvailable ? 'Card, ' : ''}${s.esewaAvailable ? 'eSewa, ' : ''}Khalti or Cash on Delivery)` });
   }
   if (s.deliveryEnabled && (!Array.isArray(s.serviceableCities) || s.serviceableCities.length < 1)) {
     issues.push({ field: 'serviceableCities', message: 'Add at least one serviceable city while delivery is enabled' });
@@ -205,8 +212,9 @@ export const sortSlots = (slots) => [...slots].sort((x, y) => slotStartMin(x) - 
 export async function updateSettings(rawPatch, adminId) {
   const { esewaPaymentWindowMinutes: legacyWindow, ...patch } = rawPatch || {};
   if (patch.onlinePaymentWindowMinutes === undefined && legacyWindow !== undefined) patch.onlinePaymentWindowMinutes = legacyWindow;
-  // While eSewa is unavailable the admin form shows it as off; don't save that over the stored choice.
+  // While a method is unavailable the admin form shows it as off; don't save that over the stored choice.
   if (!env.ESEWA_ENABLED) delete patch.esewaEnabled;
+  if (!env.STRIPE_SECRET_KEY) delete patch.stripeEnabled;
   await getSettings(); // ensure singleton
   const doc = await StoreSettings.findOne({ key: SETTINGS_KEY });
   for (const [k, v] of Object.entries(patch || {})) {

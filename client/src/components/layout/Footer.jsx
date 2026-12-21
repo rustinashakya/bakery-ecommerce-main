@@ -3,6 +3,7 @@ import { Clock, Mail, MapPin, MessageCircle, Phone, Truck } from 'lucide-react';
 import Logo from './Logo';
 import Skeleton from '../ui/Skeleton';
 import { useSettings } from '../../context/SettingsContext';
+import { onlineMethodsLabel } from '../../utils/payment';
 import { listLabel, percentLabel, whatsappHref } from '../../utils/settings';
 
 const SOCIAL = [
@@ -68,7 +69,7 @@ export default function Footer() {
   const storeName = settings?.storeName || '';
   const payments = settings
     ? [
-        [settings.esewaEnabled && 'eSewa', settings.khaltiEnabled && 'Khalti'].filter(Boolean).length && `Pay online with ${[settings.esewaEnabled && 'eSewa', settings.khaltiEnabled && 'Khalti'].filter(Boolean).join(' or ')}`,
+        onlineMethodsLabel(settings) && `Pay online with ${onlineMethodsLabel(settings)}`,
         settings.codEnabled && 'Cash on delivery available',
       ].filter(Boolean).join(' · ')
     : '';

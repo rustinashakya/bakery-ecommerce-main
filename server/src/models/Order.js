@@ -99,6 +99,17 @@ const orderSchema = new Schema(
       mobile: { type: String, default: null },
       verifiedAt: { type: Date, default: null },
     },
+    // Stripe Checkout attempt state
+    stripe: {
+      sessionId: { type: String, default: null },
+      url: { type: String, default: null },
+      expiresAt: { type: Date, default: null },
+      attempt: { type: Number, default: 0 },
+      attempts: [{ _id: false, sessionId: String, attemptId: String, createdAt: { type: Date, default: Date.now } }],
+      paymentIntentId: { type: String, default: null },
+      status: { type: String, default: null },
+      verifiedAt: { type: Date, default: null },
+    },
     expiresAt: { type: Date, default: null },
     status: { type: String, enum: ORDER_STATUSES, default: 'Pending' },
     statusHistory: [statusHistorySchema],
@@ -123,6 +134,8 @@ orderSchema.index(
 orderSchema.index({ 'esewa.attempts.transactionUuid': 1 });
 orderSchema.index({ 'khalti.pidx': 1 }, { unique: true, partialFilterExpression: { 'khalti.pidx': { $type: 'string' } } });
 orderSchema.index({ 'khalti.attempts.pidx': 1 });
+orderSchema.index({ 'stripe.sessionId': 1 }, { unique: true, partialFilterExpression: { 'stripe.sessionId': { $type: 'string' } } });
+orderSchema.index({ 'stripe.attempts.sessionId': 1 });
 orderSchema.index({ 'fulfillment.scheduledDate': 1, 'fulfillment.timeSlot': 1, 'fulfillment.type': 1, status: 1 });
 orderSchema.index({ paymentStatus: 1, paidAt: -1 });
 orderSchema.index({ paymentMethod: 1, isPaid: 1, status: 1, expiresAt: 1 });

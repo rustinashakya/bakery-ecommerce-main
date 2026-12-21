@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Store, Truck, CalendarDays, MapPin, Plus, Wallet, Banknote, Smartphone, ShoppingBag, AlertTriangle, Check, PenLine } from 'lucide-react';
+import { Store, Truck, CalendarDays, MapPin, Plus, Wallet, Banknote, CreditCard, Smartphone, ShoppingBag, AlertTriangle, Check, PenLine } from 'lucide-react';
 import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
 import ErrorState from '../../components/ui/ErrorState';
@@ -12,6 +12,8 @@ import { lineOptions } from '../../utils/cart';
 import AddressForm from '../../components/checkout/AddressForm';
 import EsewaRedirectForm from '../../components/checkout/EsewaRedirectForm';
 import KhaltiRedirect from '../../components/checkout/KhaltiRedirect';
+import StripeRedirect from '../../components/checkout/StripeRedirect';
+import Badge from '../../components/ui/Badge';
 import useApi from '../../hooks/useApi';
 import { authApi, ordersApi } from '../../api/services';
 import { lineKey, useCart } from '../../context/CartContext';
@@ -36,14 +38,21 @@ function Step({ n, title, children, icon: Icon }) {
   );
 }
 
-function ChoiceCard({ checked, onChange, name, value, icon: Icon, title, description, disabled = false }) {
+function ChoiceCard({ checked, onChange, name, value, icon: Icon, title, description, badge, disabled = false }) {
   return (
     <label className={disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}>
       <input type="radio" name={name} value={value} checked={checked} onChange={onChange} disabled={disabled} className="peer sr-only" />
       <span className="flex h-full items-start gap-3 rounded-2xl border border-line bg-white p-4 transition peer-checked:border-terracotta peer-checked:bg-terracotta-light/50 peer-checked:ring-1 peer-checked:ring-terracotta peer-focus-visible:ring-2 peer-focus-visible:ring-terracotta hover:border-terracotta/40">
         <Icon className="mt-0.5 size-5 shrink-0 text-terracotta-deep" aria-hidden />
         <span>
-          <span className="block font-semibold">{title}</span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+            {title}
+            {badge && (
+              <Badge tone="honey" size="xs">
+                {badge}
+              </Badge>
+            )}
+          </span>
           <span className="mt-0.5 block text-xs text-muted">{description}</span>
         </span>
       </span>
@@ -67,16 +76,17 @@ export default function Checkout() {
   const [notes, setNotes] = useState('');
   const [placing, setPlacing] = useState(false);
   const [formError, setFormError] = useState(null);
-  const [placed, setPlaced] = useState(null); // { order, payment } for the eSewa / Khalti hand-off
+  const [placed, setPlaced] = useState(null); // { order, payment } for the online payment hand-off
 
   // Settings toggles (SPEC §17.4): fall back to whichever option is enabled.
   const deliveryOn = settings ? settings.deliveryEnabled : true;
   const pickupOn = settings ? settings.pickupEnabled : true;
   const type = !deliveryOn ? 'pickup' : !pickupOn ? 'delivery' : requestedType;
+  const stripeOn = !!settings?.stripeEnabled; // hidden entirely when off
   const esewaOn = !!settings?.esewaEnabled; // hidden entirely when off
   const khaltiOn = settings ? settings.khaltiEnabled !== false : true;
   const codOn = settings ? settings.codEnabled : true;
-  const enabledMethods = [esewaOn && 'eSewa', khaltiOn && 'Khalti', codOn && 'COD'].filter(Boolean);
+  const enabledMethods = [stripeOn && 'Stripe', esewaOn && 'eSewa', khaltiOn && 'Khalti', codOn && 'COD'].filter(Boolean);
   const paymentMethod = enabledMethods.includes(requestedPayment) ? requestedPayment : enabledMethods[0] || 'COD';
   const windowMinutes = settings?.onlinePaymentWindowMinutes ?? settings?.esewaPaymentWindowMinutes;
 
@@ -112,6 +122,7 @@ export default function Checkout() {
   const notesMax = limits?.orderNotesMax;
   const maxAddresses = limits?.maxAddresses;
 
+  if (placed?.payment?.method === 'Stripe') return <StripeRedirect payment={placed.payment} order={placed.order} />;
   if (placed?.payment?.method === 'Khalti') return <KhaltiRedirect payment={placed.payment} order={placed.order} />;
   if (placed) return <EsewaRedirectForm payment={placed.payment} order={placed.order} />;
 
@@ -179,7 +190,10 @@ export default function Checkout() {
       const res = await ordersApi.place(body);
       const { order, payment: pay } = res.data;
       refresh().catch(() => {}); // server cleared the cart
-      if (order.paymentMethod === 'Khalti') {
+      if (order.paymentMethod === 'Stripe') {
+        // As Khalti: null paymentUrl → "unavailable" panel (order is kept).
+        setPlaced({ order, payment: { ...(pay || {}), method: 'Stripe', paymentUrl: pay?.paymentUrl || null } });
+      } else if (order.paymentMethod === 'Khalti') {
         // Khalti: navigate to payment.paymentUrl; null → "Khalti unavailable" panel (order is kept).
         setPlaced({ order, payment: { method: 'Khalti', ...(pay || {}), paymentUrl: pay?.paymentUrl || null } });
       } else if (order.paymentMethod === 'eSewa' && pay) {
@@ -393,7 +407,19 @@ export default function Checkout() {
           )}
 
           <Step n={4} title="Payment" icon={Wallet}>
-            <div className={`grid gap-3 ${esewaOn ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`} role="radiogroup" aria-label="Payment method">
+            <div className={`grid gap-3 ${stripeOn !== esewaOn ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`} role="radiogroup" aria-label="Payment method">
+              {stripeOn && (
+                <ChoiceCard
+                  name="payment"
+                  value="Stripe"
+                  checked={paymentMethod === 'Stripe'}
+                  onChange={() => setPaymentMethod('Stripe')}
+                  icon={CreditCard}
+                  title="Pay by card"
+                  badge={settings.stripeTestMode ? 'Test mode' : null}
+                  description={`Visa, Mastercard and more, on Stripe’s secure page.${settings.stripeTestMode ? ' No real money is charged.' : ''}`}
+                />
+              )}
               {esewaOn && (
                 <ChoiceCard name="payment" value="eSewa" checked={paymentMethod === 'eSewa'} onChange={() => setPaymentMethod('eSewa')} icon={Wallet} title="Pay with eSewa" description={`You’ll be redirected to eSewa to pay securely${windowMinutes ? ` (within ${windowMinutes} minutes)` : ''}.`} />
               )}
@@ -448,7 +474,7 @@ export default function Checkout() {
             </p>
           )}
           <Button size="lg" className="w-full" onClick={place} loading={placing} disabled={belowMinimum || !chosenSlot || (type === 'delivery' && !chosenAddress)}>
-            {paymentMethod === 'COD' ? `Place order · ${formatNPR(pricing.total)}` : `Pay ${formatNPR(pricing.total)} with ${paymentMethod}`}
+            {paymentMethod === 'COD' ? `Place order · ${formatNPR(pricing.total)}` : `Pay ${formatNPR(pricing.total)} ${paymentMethod === 'Stripe' ? 'by card' : `with ${paymentMethod}`}`}
           </Button>
           <p className="text-center text-xs text-muted">
             By placing your order you agree to our freshness & cancellation policy:{' '}

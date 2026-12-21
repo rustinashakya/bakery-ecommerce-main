@@ -189,6 +189,9 @@ export const khaltiVerifySchema = z.object({
   // Payer mobile from the return URL (display only; never used for trust decisions)
   mobile: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.string().trim().regex(/^9\d{9}$/).optional()).catch(undefined),
 });
+export const stripeVerifySchema = z.object({
+  sessionId: z.string().max(255).regex(/^cs_(test|live)_[A-Za-z0-9]+$/, 'Invalid session id'),
+});
 export const gatewayStatusQuery = z.object({
   refresh: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
 });

@@ -72,3 +72,6 @@ services:
         sync: false
       - key: KHALTI_SECRET_KEY
         sync: false
+      # Stripe test secret key (sk_test_...). Card payments stay hidden without it.
+      - key: STRIPE_SECRET_KEY
+        sync: false

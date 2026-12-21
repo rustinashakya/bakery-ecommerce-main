@@ -59,7 +59,7 @@ export async function getStats(range = '7d', now = new Date()) {
   });
   const statusBreakdown = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0]));
   statusRows.forEach((r) => { if (r._id in statusBreakdown) statusBreakdown[r._id] = r.n; });
-  const paymentBreakdown = { eSewa: 0, Khalti: 0, COD: 0 };
+  const paymentBreakdown = { eSewa: 0, Khalti: 0, Stripe: 0, COD: 0 };
   paymentRows.forEach((r) => { if (r._id in paymentBreakdown) paymentBreakdown[r._id] = r.n; });
 
   return {

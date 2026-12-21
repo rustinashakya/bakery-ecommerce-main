@@ -2,7 +2,7 @@
 
 A full-stack online store and admin dashboard for an artisan bakery, built with **MongoDB, Express, React (Vite) and Node.js**.
 
-Customers browse cakes, breads and pastries, personalise cakes (flavour, sponge, frosting, inscription), pick a delivery or pickup slot, and pay with **Khalti** or **Cash on Delivery**. An **eSewa** integration is included but switched off by default. Admins manage products, orders, categories, promo codes, customers, reviews and store settings from a dashboard with sales charts. All prices are in Nepali Rupees (**NPR, Rs.**).
+Customers browse cakes, breads and pastries, personalise cakes (flavour, sponge, frosting, inscription), pick a delivery or pickup slot, and pay by **card (Stripe)**, **Khalti** or **Cash on Delivery**. An **eSewa** integration is included but switched off by default. Admins manage products, orders, categories, promo codes, customers, reviews and store settings from a dashboard with sales charts. All prices are in Nepali Rupees (**NPR, Rs.**).
 
 ---
 
@@ -16,7 +16,7 @@ Customers browse cakes, breads and pastries, personalise cakes (flavour, sponge,
 6. [Environment variables (.env)](#environment-variables-env)
 7. [Getting the third-party keys](#getting-the-third-party-keys)
 8. [Seeded accounts and data](#seeded-accounts-and-data)
-9. [Payments: eSewa and Khalti sandbox](#payments-esewa-and-khalti-sandbox)
+9. [Payments: Stripe, Khalti and eSewa test modes](#payments-stripe-khalti-and-esewa-test-modes)
 10. [Store settings](#store-settings)
 11. [Business rules](#business-rules)
 12. [Running tests](#running-tests)
@@ -37,7 +37,7 @@ Customers browse cakes, breads and pastries, personalise cakes (flavour, sponge,
 - Guest cart (kept in the browser) that merges into the account cart on login.
 - Wishlist.
 - Checkout with delivery or pickup, 2-hour time slots, saved addresses and promo codes.
-- Pay with Khalti or Cash on Delivery (eSewa can be switched on). Unpaid online orders can be retried, switched to Cash on Delivery or paid later within the payment window.
+- Pay by card (Stripe), Khalti or Cash on Delivery (eSewa can be switched on). Unpaid online orders can be retried, switched to Cash on Delivery or paid later within the payment window.
 - Order history, order status timeline, printable invoice, cancel while pending.
 - Account: email verification link at signup, profile, addresses, password change, forgot/reset password by email.
 
@@ -59,7 +59,7 @@ Customers browse cakes, breads and pastries, personalise cakes (flavour, sponge,
 | Database | MongoDB with Mongoose |
 | API | Node.js 18+ (tested on Node 24), Express 5, zod validation, JWT in HTTP-only cookies, bcryptjs, helmet, express-rate-limit |
 | Frontend | React 19 + Vite 7, React Router, Tailwind CSS v4, axios, react-hook-form, recharts, lucide-react |
-| Payments | eSewa ePay v2 (HMAC-SHA256 signed), Khalti KPG-2 |
+| Payments | Stripe Checkout, Khalti KPG-2, eSewa ePay v2 (HMAC-SHA256 signed) |
 | Media | Cloudinary |
 | Email | Nodemailer + Mailtrap (development) |
 | Tests | Jest + Supertest (server), Vitest + React Testing Library (client) |
@@ -227,6 +227,12 @@ Emails are sent in the background. If SMTP isn't configured, actions such as pla
 | `KHALTI_SECRET_KEY` | for Khalti | from test-admin.khalti.com | Server-only key, sent to Khalti as `Authorization: Key <secret>` and never exposed to the browser. **Secret.** |
 | `KHALTI_BASE_URL` | no | `https://dev.khalti.com/api/v2/` | Sandbox API. Production is `https://khalti.com/api/v2/`. Keep the trailing slash. |
 
+#### Stripe (test mode)
+
+| Variable | Required | Test value | What it does |
+|---|---|---|---|
+| `STRIPE_SECRET_KEY` | for card payments | `sk_test_…` | Server-only key from your Stripe dashboard. Card payments stay hidden until it is set. **Secret.** |
+
 #### Testing
 
 | Variable | Required | Example | What it does |
@@ -265,6 +271,10 @@ To run the store locally you only need `CLIENT_URL`, `JWT_SECRET` and `MONGODB_U
 2. Copy the **live secret key** from the sandbox dashboard into `KHALTI_SECRET_KEY`. In the sandbox it's still called the "live" key, but it's a test key.
 3. Khalti's developer docs also publish a sample sandbox key you can use for a quick try.
 
+### Stripe (test mode)
+1. Sign up at [dashboard.stripe.com](https://dashboard.stripe.com/register). You don't need to activate the account or add a bank account.
+2. In the sandbox or test mode, open **Developers → API keys** and copy the **Secret key** (`sk_test_…`) into `STRIPE_SECRET_KEY`.
+
 ### eSewa (sandbox)
 No sign-up needed: the values in `server/.env.example` are eSewa's public sandbox credentials.
 
@@ -299,9 +309,9 @@ It also creates:
 
 ---
 
-## Payments: eSewa and Khalti sandbox
+## Payments: Stripe, Khalti and eSewa test modes
 
-Both gateways follow the same safety rules:
+All gateways follow the same safety rules:
 
 - The **server** recomputes every price, discount, tax and total from the database. Numbers sent by the browser are never trusted.
 - An online order is marked **paid only after the server confirms the payment with the gateway itself**, never from the redirect URL alone. It is marked paid exactly once, even if the confirmation arrives twice.
@@ -320,6 +330,15 @@ Both gateways follow the same safety rules:
 **Test wallet:** use the eSewa ID, password and OTP listed in the [eSewa developer docs](https://developer.esewa.com.np/pages/Epay).
 
 Before redirecting, the app checks whether eSewa's sandbox is reachable. If it isn't, the customer sees a panel with **Retry**, **Switch to Cash on Delivery** and **Pay later** instead of a broken page.
+
+### Stripe (Checkout, test mode)
+
+1. The server creates a Stripe Checkout session for the order total in NPR.
+2. The browser is sent to Stripe's card page.
+3. Stripe returns the customer to `/payment/stripe/return?session_id=…`.
+4. The server asks Stripe for that session. The order is marked paid only if the session is paid, in NPR, for the exact total.
+
+**Test card:** `4242 4242 4242 4242`, any future expiry date, any 3-digit CVC. `4000 0000 0000 0002` is always declined. No real money moves in test mode.
 
 ### Khalti (KPG-2)
 
@@ -340,7 +359,7 @@ Admins change these under **Admin → Store Settings**. Changes take effect with
 |---|---|
 | Fulfilment | Delivery on/off, pickup on/off, delivery fee (Rs. 150), free-delivery threshold (Rs. 2,000), minimum delivery order (Rs. 500), serviceable cities |
 | Tax | VAT rate (13%), whether listed prices already include VAT |
-| Payments | Khalti and Cash on Delivery on/off, plus eSewa when `ESEWA_ENABLED=true` (at least one must stay on), online payment window (30 min) |
+| Payments | Khalti and Cash on Delivery on/off, plus card payments when `STRIPE_SECRET_KEY` is set and eSewa when `ESEWA_ENABLED=true` (at least one must stay on), online payment window (30 min) |
 | Scheduling | Delivery and pickup slots, orders per slot (10), booking window (14 days), minimum prep time |
 | Storefront | Store name, pickup address, opening hours, contact and social links, announcement bar, seasonal banner |
 | Catalogue | Low-stock threshold, maximum inscription length, order statuses in which customers may cancel |
@@ -405,7 +424,7 @@ All routes are under `/api`. A success response is `{ success, data, message }`;
 | Cart & wishlist | `/cart`, `/wishlist` | logged in (`/cart/quote` is public) |
 | Promo codes | `/coupons` | logged in |
 | Orders | `/orders` | logged in (own orders only) |
-| Payments | `/payments/esewa/*`, `/payments/khalti/*` | logged in / gateway callbacks |
+| Payments | `/payments/stripe/*`, `/payments/khalti/*`, `/payments/esewa/*` | logged in / gateway callbacks |
 | Reviews | `/reviews` | public read, customers write |
 | Admin | `/admin/*` (dashboard, orders, customers, coupons, reviews, settings) | admin only |
 

@@ -10,6 +10,7 @@ import OrderPricing from '../../components/order/OrderPricing';
 import FulfillmentSummary from '../../components/order/FulfillmentSummary';
 import useApi from '../../hooks/useApi';
 import { ordersApi } from '../../api/services';
+import { orderPayment, payActionLabel, paymentName } from '../../utils/payment';
 import { useSettings } from '../../context/SettingsContext';
 
 export default function OrderConfirmation() {
@@ -28,17 +29,14 @@ export default function OrderConfirmation() {
 
   const order = data.order;
   const cancelled = order.status === 'Cancelled';
-  const online = order.paymentMethod === 'eSewa' || order.paymentMethod === 'Khalti';
-  const esewaOff = order.paymentMethod === 'eSewa' && !!settings && !settings.esewaEnabled;
-  const canPayOnline = order.canPay && (order.paymentMethod !== 'eSewa' || !!settings?.esewaEnabled);
-  const canSwitchToCod = order.canPay && esewaOff && settings.codEnabled;
+  const { online, methodOff, offMessage, payPath, canPayOnline, canSwitchToCod } = orderPayment(order, settings);
   const awaitingPayment = !cancelled && online && !order.isPaid && order.canPay;
   const paymentLapsed = !cancelled && online && !order.isPaid && !order.canPay;
   const state = cancelled ? 'cancelled' : awaitingPayment ? 'awaiting' : paymentLapsed ? 'lapsed' : 'placed';
   const COPY = {
     placed: ['Thank you! Your order is in.', 'We’ll start baking as soon as the bakery confirms.', CheckCircle2, 'bg-sage-light text-sage'],
-    awaiting: ['Awaiting payment', esewaOff ? `eSewa payments are turned off right now. ${canSwitchToCod ? 'Switch to cash on delivery' : 'Please contact the bakery'} before the payment window closes to secure your slot.` : `We haven’t received your ${order.paymentMethod} payment yet. Complete it before the online payment window closes to secure your slot.`, Clock, 'bg-honey-light text-honey'],
-    lapsed: ['Payment window closed', `We didn’t receive your ${order.paymentMethod} payment in time. If money was deducted, check the order page — it will be reconciled.`, AlertTriangle, 'bg-honey-light text-honey'],
+    awaiting: ['Awaiting payment', methodOff ? `${offMessage} ${canSwitchToCod ? 'Switch to cash on delivery' : 'Please contact the bakery'} before the payment window closes to secure your slot.` : `We haven’t received your ${paymentName(order.paymentMethod)} payment yet. Complete it before the online payment window closes to secure your slot.`, Clock, 'bg-honey-light text-honey'],
+    lapsed: ['Payment window closed', `We didn’t receive your ${paymentName(order.paymentMethod)} payment in time. If money was deducted, check the order page — it will be reconciled.`, AlertTriangle, 'bg-honey-light text-honey'],
     cancelled: ['This order was cancelled', order.cancelReason ? `Reason: ${order.cancelReason}. You can reorder it from your orders page.` : 'You can reorder it from your orders page.', XCircle, 'bg-danger-light text-danger'],
   };
   const [headline, body, HeroIcon, tone] = COPY[state];
@@ -66,7 +64,7 @@ export default function OrderConfirmation() {
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {canSwitchToCod && <SwitchToCodButton orderId={order._id} onError={reload} />}
-          {canPayOnline && <Button to={order.paymentMethod === 'Khalti' ? `/payment/khalti/pay/${order._id}` : `/payment/esewa/pay/${order._id}`}>Pay with {order.paymentMethod}</Button>}
+          {canPayOnline && <Button to={payPath}>{payActionLabel(order.paymentMethod)}</Button>}
           <Button to={`/account/orders/${order._id}`} variant={canPayOnline || canSwitchToCod ? 'secondary' : 'primary'}>
             Track order
           </Button>

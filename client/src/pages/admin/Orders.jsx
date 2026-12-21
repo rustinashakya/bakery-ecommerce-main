@@ -67,6 +67,7 @@ export default function Orders() {
           />
           <select aria-label="Payment method" className="input h-10 w-auto" value={filters.paymentMethod} onChange={(e) => set({ paymentMethod: e.target.value })}>
             <option value="">Any payment</option>
+            <option value="Stripe">Card (Stripe)</option>
             <option value="eSewa">eSewa</option>
             <option value="Khalti">Khalti</option>
             <option value="COD">COD</option>

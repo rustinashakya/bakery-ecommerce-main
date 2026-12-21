@@ -12,8 +12,8 @@ export const FIELD_LIMITS = {
 
 export const ORDER_STATUSES = ['Pending', 'Confirmed', 'Baking', 'Out for Delivery', 'Ready for Pickup', 'Delivered', 'Cancelled'];
 export const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refund Due', 'Refunded'];
-export const PAYMENT_METHODS = ['eSewa', 'Khalti', 'COD'];
-export const ONLINE_PAYMENT_METHODS = ['eSewa', 'Khalti'];
+export const PAYMENT_METHODS = ['Stripe', 'eSewa', 'Khalti', 'COD'];
+export const ONLINE_PAYMENT_METHODS = ['Stripe', 'eSewa', 'Khalti'];
 export const CANCELLABLE_STATUS_OPTIONS = ['Pending', 'Confirmed'];
 export const DIETARY_TAGS = ['Eggless', 'Vegan', 'Gluten-Free', 'Sugar-Free'];
 export const ALLERGENS = ['Gluten', 'Dairy', 'Eggs', 'Nuts', 'Peanuts', 'Soy', 'Sesame'];

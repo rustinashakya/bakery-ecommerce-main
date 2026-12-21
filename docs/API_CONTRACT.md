@@ -1,6 +1,6 @@
 # Artisan Bakery — REST API Contract (API_CONTRACT.md)
 
-> Version 1.4 · 2026-12-21 (1.4: email verification at signup — new `POST /auth/verify-email/:token` and `POST /auth/resend-verification`, `isEmailVerified` on `User`, error `VERIFY_TOKEN_INVALID`; register sends a verification email instead of the welcome email; reset-password marks the email verified; settings carry `esewaAvailable` and the effective `esewaEnabled`; `ORDER_EMAILS_ENABLED` / `ESEWA_ENABLED` switches. 1.3: Khalti KPG-2: `paymentMethod` adds `Khalti`; §10.2 Khalti response; new §12A `/payments/khalti/initiate` + `/verify`; switch-to-COD for eSewa or Khalti; settings `khaltiEnabled` + `onlinePaymentWindowMinutes`; new error codes; business rules in SPEC §18. 1.1: review fixes and implementation notes folded in; 1.2: StoreSettings endpoints §3A/§13.13–13.14, eSewa gateway-status §12.9, switch-to-COD §10.7, product archive §5.5/§5.11, category delete §6.6, coupon whitespace §7.6/§9.1, pricing `pricesIncludeTax`, new error codes. Business rules: SPEC §17)
+> Version 1.5 · 2026-12-22 (1.5: Stripe Checkout in test mode: `paymentMethod` adds `Stripe`, new §12B `/payments/stripe/initiate` + `/verify`, settings `stripeEnabled` / `stripeAvailable` / `stripeTestMode`, `order.stripe`; SPEC §20. 1.4: email verification at signup — new `POST /auth/verify-email/:token` and `POST /auth/resend-verification`, `isEmailVerified` on `User`, error `VERIFY_TOKEN_INVALID`; register sends a verification email instead of the welcome email; reset-password marks the email verified; settings carry `esewaAvailable` and the effective `esewaEnabled`; `ORDER_EMAILS_ENABLED` / `ESEWA_ENABLED` switches. 1.3: Khalti KPG-2: `paymentMethod` adds `Khalti`; §10.2 Khalti response; new §12A `/payments/khalti/initiate` + `/verify`; switch-to-COD for eSewa or Khalti; settings `khaltiEnabled` + `onlinePaymentWindowMinutes`; new error codes; business rules in SPEC §18. 1.1: review fixes and implementation notes folded in; 1.2: StoreSettings endpoints §3A/§13.13–13.14, eSewa gateway-status §12.9, switch-to-COD §10.7, product archive §5.5/§5.11, category delete §6.6, coupon whitespace §7.6/§9.1, pricing `pricesIncludeTax`, new error codes. Business rules: SPEC §17)
 >
 > **v1.2 rule:** every number shown in this contract that SPEC §17.1 marks SETTING (tax rate 13%, delivery fee 150, free-delivery threshold 2000, delivery minimum 500, slots, capacity 10, booking window 14, prep floor 2h, inscription max 60, eSewa window 30 min, low-stock 5, cities) is now the **default** of `StoreSettings` and is read at request time.
 > **Single source of truth** between `/server` and `/client`. If code disagrees with this file, this file wins; changes start here.
@@ -364,8 +364,9 @@
   - `items[].dietaryTags` and `items[].allergens` (string arrays; `[]` on pre-v1.2 orders);
   - `fulfillment.pickupLocation` (string, pickup orders only; `null`/absent on old orders, where the client falls back to `settings.pickupAddress`).
   - Order rendering, invoices and kitchen slips use only these snapshots.
-- `canPay` (computed) = `paymentMethod ∈ {"eSewa", "Khalti"} && !isPaid && status === "Pending" && expiresAt > now` (v1.3: Khalti added).
+- `canPay` (computed) = `paymentMethod ∈ {"eSewa", "Khalti", "Stripe"} && !isPaid && status === "Pending" && expiresAt > now` (v1.3: Khalti added; v1.5: Stripe added).
 - **v1.3:** Khalti orders carry `"khalti": { "pidx": "HT6o6PEZRWFJ5ygavzHWd5", "paymentUrl": "https://test-pay.khalti.com/?pidx=HT6o6PEZRWFJ5ygavzHWd5", "expiresAt": "…", "transactionId": null, "lookupStatus": null, "mobile": null }`. `mobile` is masked for customers (e.g. `98XXXXXX03`). `khalti.attempts` and `khalti.attempt` are admin-only. For non-Khalti orders, `khalti` is `null` or absent.
+- **v1.5:** Stripe orders carry `"stripe": { "sessionId": "cs_test_a1…", "paymentIntentId": null, "status": "open" }`. The hosted-page `url` is never serialized (it is returned only by the place-order and initiate responses). `stripe.attempts` and `stripe.verifiedAt` are admin-only. Non-Stripe orders: `stripe` is `null` or absent.
 - `esewa.attempts`, `stockDecremented`, `couponCounted` are **admin-only** fields (omitted for customers).
 
 ### 2.9 `Review`
@@ -438,6 +439,9 @@ Returns the public storefront configuration (SPEC §17.2). Responses carry `Cach
       "serviceableCities": ["Kathmandu", "Lalitpur", "Bhaktapur"],
       "esewaEnabled": true,
       "esewaAvailable": true,
+      "stripeEnabled": true,
+      "stripeAvailable": true,
+      "stripeTestMode": true,
       "khaltiEnabled": true,
       "codEnabled": true,
       "defaultLeadTimeHours": 0,
@@ -472,6 +476,7 @@ Returns the public storefront configuration (SPEC §17.2). Responses carry `Cach
 }
 ```
 **v1.4:** `esewaAvailable` = server env `ESEWA_ENABLED` (SPEC §19). `esewaEnabled` is the **effective** value: the stored toggle AND `esewaAvailable`. The stored value is never modified by this. Clients hide eSewa everywhere when `esewaEnabled` is false.
+**v1.5:** `stripeAvailable` = a `STRIPE_SECRET_KEY` is set; `stripeTestMode` = the key starts with `sk_test_` or `rk_test_`; `stripeEnabled` is effective (stored AND `stripeAvailable`), exactly like eSewa.
 Not included: `lowStockThreshold`, `slotCapacity`, `updatedBy`, `key`, `_id`, `createdAt`. Never errors except `500`.
 
 Admin read/write endpoints: §13.13 and §13.14.
@@ -910,7 +915,7 @@ Body:
 }
 ```
 Validation:
-- `fulfillmentType` ∈ `delivery|pickup`; `scheduledDate` `^\d{4}-\d{2}-\d{2}$` & real date; `timeSlot` ∈ slot list for type; `paymentMethod` ∈ `eSewa|Khalti|COD` (v1.3); `notes` ≤ 300 (optional).
+- `fulfillmentType` ∈ `delivery|pickup`; `scheduledDate` `^\d{4}-\d{2}-\d{2}$` & real date; `timeSlot` ∈ slot list for type; `paymentMethod` ∈ `eSewa|Khalti|Stripe|COD` (v1.3, v1.5); `notes` ≤ 300 (optional).
 - `delivery` requires **either** `addressId` (one of the user's saved addresses → else `404 ADDRESS_NOT_FOUND`) **or** inline `address` object (Address fields without `_id`/`isDefault`; not saved to the profile). Both / neither → `400 VALIDATION_ERROR`. `pickup` ignores address fields.
 - Any price/total/item fields in the body are stripped; items come from the server cart.
 
@@ -1022,7 +1027,7 @@ Preconditions, checked in this order:
 | Condition | Error |
 |---|---|
 | order exists & belongs to user | `404 ORDER_NOT_FOUND` |
-| `paymentMethod ∈ {"eSewa", "Khalti"}` (v1.3) | `400 INVALID_PAYMENT_METHOD` |
+| `paymentMethod ∈ {"eSewa", "Khalti", "Stripe"}` (v1.3, v1.5) | `400 INVALID_PAYMENT_METHOD` |
 | `isPaid === false` | `409 ORDER_ALREADY_PAID` |
 | `status === "Pending"` | `409 ORDER_NOT_PAYABLE` |
 | `expiresAt > now` | `410 ORDER_EXPIRED` |
@@ -1376,6 +1381,38 @@ POST /payments/khalti/verify {pidx} ─► lookup ──────────
 
 ---
 
+## 12B. Payments — Stripe Checkout (test mode) — `/api/payments/stripe` (v1.5)
+
+Mirrors Khalti (§12A). Business rules: SPEC §20.
+
+### 12B.1 Environment and the hosted session
+| Var | Notes |
+|---|---|
+| `STRIPE_SECRET_KEY` | server only, default empty; never sent to the client or logged. Empty → Stripe unavailable. `sk_test_` / `rk_test_` → test mode |
+
+The server creates a Checkout Session (`mode: "payment"`, `allowed_payment_method_types: ["card"]`, adaptive pricing off, one line item, quantity 1, currency `npr`, `unit_amount = total × 100`, `customer_email`, `client_reference_id` = order id, metadata `{ orderId, orderNumber }`, idempotency key `<orderNumber>-S<n>`, `expires_at = max(order.expiresAt, now + 31 min)`). `success_url` = `${CLIENT_URL}/payment/stripe/return?session_id={CHECKOUT_SESSION_ID}&order=<orderId>`; `cancel_url` = `${CLIENT_URL}/payment/stripe/return?cancelled=1&order=<orderId>`.
+
+### 12B.2 Placing a Stripe order — `POST /orders` with `paymentMethod: "Stripe"` (§10.2)
+Same shape as the Khalti response: `201` with `data.payment = { "method": "Stripe", "paymentUrl": "https://checkout.stripe.com/c/pay/cs_test_…", "sessionId": "cs_test_…", "expiresAt": "…" }`. If the gateway fails the order is kept and `paymentUrl` is `null` with an error, as for Khalti.
+
+### 12B.3 `POST /payments/stripe/initiate` — customer (owner)
+Body `{ "orderId": "…" }`. Checks and errors as Khalti initiate (§12A.2). If the current session is still open, the same `paymentUrl` is returned; if it turns out to be paid, the order is finalized and `200` `{ "alreadyPaid": true, "order": { … } }` is returned; otherwise a new session is created (attempt n+1).
+`200` `{ "success": true, "data": { "paymentUrl": "…", "sessionId": "cs_test_…", "expiresAt": "…", "order": { … } } }`
+
+### 12B.4 `POST /payments/stripe/verify` — public (no auth)
+Body `{ "sessionId": "cs_test_…" }`, `^cs_(test|live)_[A-Za-z0-9]+$`, max 255. Order lookup by `stripe.sessionId` or `stripe.attempts.sessionId`; none → `404 ORDER_NOT_FOUND`. The server retrieves the session from Stripe and trusts only that. `order` is the same limited summary as §12A.3. Works while Stripe is disabled in settings, as long as the key exists.
+
+| Case | HTTP | Body `data` / error |
+|---|---|---|
+| Order already paid (no Stripe call) | `200` | `{ "alreadyProcessed": true, "order": { … } }` |
+| `status: complete`, `payment_status: paid`, currency `npr`, `amount_total === total × 100`, session `orderId` matches → idempotent finalize (stock and coupon once; late payment → Refund Due; after switch-to-COD as Khalti) | `200` | `{ "alreadyProcessed": false, "order": { … } }` |
+| Paid but amount, currency or order mismatch | `400` | `PAYMENT_AMOUNT_MISMATCH`, never marked paid |
+| `open` | `402` | `PAYMENT_NOT_COMPLETE`, `details[0] = { orderId, stripeStatus, canPay }` |
+| `expired` | `402` | `PAYMENT_NOT_COMPLETE`, `paymentStatus: "Failed"` |
+| Stripe transport error | `502` | `PAYMENT_GATEWAY_UNAVAILABLE` |
+
+---
+
 ## 13. Admin — `/api/admin` (all: `protect, authorize('admin')`)
 
 ### 13.1 `GET /admin/stats` — dashboard
@@ -1491,18 +1528,18 @@ Same effect as §11.5 for admins (alias, for UI clarity). `200` `{ "success": tr
 ---
 
 ### 13.13 `GET /admin/settings` (v1.2)
-**v1.4:** `esewaEnabled` is the effective value and `esewaAvailable` is included, as in §3A.1.
+**v1.4/v1.5:** `esewaEnabled` and `stripeEnabled` are effective values, and `esewaAvailable`, `stripeAvailable`, `stripeTestMode` are included, as in §3A.1.
 `200` `{ "success": true, "data": { "settings": { /* every §3A.1 field plus "lowStockThreshold": 5, "slotCapacity": 10, "updatedBy": { "_id": "…", "name": "Bakery Admin" } | null, "createdAt": "…" */ }, "timeZone": "Asia/Kathmandu", "limits": { /* as §3A.1 */ } } }`
 
 ### 13.14 `PUT /admin/settings` (v1.2)
-v1.4: while `esewaAvailable` is false, `esewaEnabled` in the body is ignored (so an admin form echoing the effective `false` cannot overwrite the stored value). The "at least one payment method" rule is checked on effective values.
+v1.4/v1.5: while `esewaAvailable` is false, `esewaEnabled` in the body is ignored (likewise `stripeEnabled` while `stripeAvailable` is false) (so an admin form echoing the effective `false` cannot overwrite the stored value). The "at least one payment method" rule is checked on effective values.
 **Partial update.** The body may contain any subset of the editable fields. Nested objects (`contact`, `social`, `announcement`, `seasonalBanner`) are merged key by key, and arrays are replaced whole. The server merges the body with the current document, validates the **merged** result, and saves it. Unknown keys and `key`, `_id`, `updatedBy`, `createdAt`, `updatedAt` are stripped.
 
 zod rules (SPEC §17.2):
 
 | Field | Rule |
 |---|---|
-| `deliveryEnabled`, `pickupEnabled`, `esewaEnabled`, `khaltiEnabled`, `codEnabled`, `pricesIncludeTax` | boolean; at least one of delivery/pickup and at least one of eSewa/Khalti/COD must be true (on the merged result) (v1.3) |
+| `deliveryEnabled`, `pickupEnabled`, `esewaEnabled`, `khaltiEnabled`, `codEnabled`, `pricesIncludeTax` | boolean; at least one of delivery/pickup and at least one of eSewa/Khalti/Stripe/COD must be true (on the merged result, using effective values for eSewa and Stripe) (v1.3, v1.5). `stripeEnabled` is also a boolean |
 | `deliveryFee` | int 0–5000 |
 | `freeDeliveryThreshold` | int 0–100000 or `null` (never free) |
 | `minDeliveryOrder` | int 0–100000 |
@@ -1533,6 +1570,8 @@ Errors: `400 VALIDATION_ERROR`, with `details[].field` as a dotted path, e.g. `d
 ---
 
 ## 14. Error code catalogue
+
+**v1.5 additions:** no new codes. Stripe reuses `PAYMENT_NOT_COMPLETE` (402, `details[0]` = `{ orderId, stripeStatus, canPay }`), `PAYMENT_AMOUNT_MISMATCH` (amount, currency or order mismatch), `PAYMENT_GATEWAY_UNAVAILABLE` (502), `ORDER_NOT_FOUND`, `ORDER_EXPIRED`, `INVALID_PAYMENT_METHOD`, and the "method disabled" refusal used for eSewa/Khalti.
 
 **v1.4 additions:**
 
@@ -1687,6 +1726,8 @@ Changed in v1.2: an empty or whitespace coupon code is now `400 VALIDATION_ERROR
 | GET | `/payments/esewa/gateway-status` | public (v1.2) |
 | POST | `/payments/khalti/initiate` | customer (owner) (v1.3) |
 | POST | `/payments/khalti/verify` | public (v1.3) |
+| POST | `/payments/stripe/initiate` | customer (owner) (v1.5) |
+| POST | `/payments/stripe/verify` | public (v1.5) |
 | GET | `/admin/stats` | admin |
 | GET | `/admin/products` | admin |
 | GET | `/admin/categories` | admin |

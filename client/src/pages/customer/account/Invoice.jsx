@@ -6,6 +6,7 @@ import { LoadingBlock } from '../../../components/ui/Skeleton';
 import useApi from '../../../hooks/useApi';
 import { ordersApi } from '../../../api/services';
 import { lineOptions } from '../../../utils/cart';
+import { paymentLabel } from '../../../utils/payment';
 import { formatDate, formatDateTime, formatNPR, formatScheduledDate, formatSlot } from '../../../utils/format';
 import { useSettings } from '../../../context/SettingsContext';
 import { percentLabel } from '../../../utils/settings';
@@ -148,10 +149,11 @@ export default function Invoice() {
 
         <footer className="mt-10 border-t border-line pt-4 text-xs text-muted">
           <p>
-            Payment: {o.paymentMethod} — {o.paymentStatus}
+            Payment: {paymentLabel(o.paymentMethod)} — {o.paymentStatus}
             {o.paidAt ? ` on ${formatDateTime(o.paidAt)}` : ''}
             {o.esewa?.refId ? ` · eSewa ref ${o.esewa.refId}` : ''}
             {o.paymentMethod === 'Khalti' && o.khalti?.transactionId ? ` · Khalti txn ${o.khalti.transactionId}` : ''}
+            {o.paymentMethod === 'Stripe' && o.stripe?.paymentIntentId ? ` · ref ${o.stripe.paymentIntentId}` : ''}
           </p>
           <p className="mt-1">Thank you for choosing {storeName || 'us'}. All amounts in Nepalese Rupees (NPR).</p>
         </footer>

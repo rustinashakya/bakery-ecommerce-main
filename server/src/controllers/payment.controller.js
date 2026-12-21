@@ -1,6 +1,7 @@
 import { getGatewayStatus } from '../services/gatewayStatus.service.js';
 import * as khaltiPayment from '../services/khaltiPayment.service.js';
 import * as paymentService from '../services/payment.service.js';
+import * as stripePayment from '../services/stripePayment.service.js';
 import { sendSuccess } from '../utils/response.js';
 import { serializePaymentOrder } from '../utils/serializers.js';
 
@@ -41,6 +42,24 @@ export async function khaltiVerify(req, res) {
   return sendSuccess(res, {
     message: r.alreadyProcessed ? 'Payment already verified' : 'Payment verified',
     data: { alreadyProcessed: !!r.alreadyProcessed, khaltiStatus: r.khaltiStatus, order: serializePaymentOrder(r.order) },
+  });
+}
+
+// ----- Stripe -----
+export async function stripeInitiate(req, res) {
+  const r = await stripePayment.initiateStripePayment(req.user, req.body.orderId);
+  if (r.alreadyPaid) {
+    return sendSuccess(res, { message: 'Payment already received', data: { alreadyPaid: true, order: serializePaymentOrder(r.order) } });
+  }
+  return sendSuccess(res, { data: { payment: r.payment } });
+}
+
+/** No auth required; returns only the limited payment summary (never items/address). */
+export async function stripeVerify(req, res) {
+  const { order, alreadyProcessed } = await stripePayment.verifyStripePayment(req.body);
+  sendSuccess(res, {
+    message: alreadyProcessed ? 'Payment already verified' : 'Payment verified',
+    data: { alreadyProcessed, stripeStatus: 'complete', order: serializePaymentOrder(order) },
   });
 }
 

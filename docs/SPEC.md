@@ -1,6 +1,6 @@
 # Artisan Bakery — Product Specification (SPEC.md)
 
-> Version 1.4 · 2026-12-21 (1.4: email verification at signup, order-email and eSewa switches — see §19, which overrides earlier sections where they conflict. 1.3: Khalti KPG-2 as second online payment method — see §18, which overrides earlier sections where they conflict; 1.1: review fixes folded in; 1.2: StoreSettings, eSewa gateway fallback, deletion/identity/kitchen-slip decisions — see §17, which **overrides** §§3, 6, 7, 8, 12 wherever they conflict)
+> Version 1.5 · 2026-12-22 (1.5: Stripe Checkout in test mode as a third online payment method — see §20. 1.4: email verification at signup, order-email and eSewa switches — see §19, which overrides earlier sections where they conflict. 1.3: Khalti KPG-2 as second online payment method — see §18, which overrides earlier sections where they conflict; 1.1: review fixes folded in; 1.2: StoreSettings, eSewa gateway fallback, deletion/identity/kitchen-slip decisions — see §17, which **overrides** §§3, 6, 7, 8, 12 wherever they conflict)
 > Companion document: [`API_CONTRACT.md`](./API_CONTRACT.md) (single source of truth for HTTP shapes).
 > Fixed stack (MongoDB + Mongoose, Express 5, React + Vite + Tailwind, eSewa ePay v2, Cloudinary, Nodemailer/Mailtrap, Jest + Supertest).
 > Currency: **NPR (Rs.)** everywhere. Time zone: **Asia/Kathmandu (UTC+05:45, no DST)**.
@@ -104,7 +104,7 @@ Backend must define these in one place: `server/src/config/business.js` (exporte
 | `Role` | `customer`, `admin` |
 | `OrderStatus` | `Pending`, `Confirmed`, `Baking`, `Out for Delivery`, `Ready for Pickup`, `Delivered`, `Cancelled` |
 | `PaymentStatus` | `Pending`, `Paid`, `Failed`, `Refund Due`, `Refunded` |
-| `PaymentMethod` | `eSewa`, `Khalti`, `COD` (v1.3: `Khalti` added; eSewa and Khalti are the "online" methods) |
+| `PaymentMethod` | `eSewa`, `Khalti`, `COD` (v1.3: `Khalti` added; v1.5: `Stripe` added; eSewa, Khalti and Stripe are the "online" methods) |
 | `FulfillmentType` | `delivery`, `pickup` |
 | `DietaryTag` | `Eggless`, `Vegan`, `Gluten-Free`, `Sugar-Free` |
 | `Allergen` | `Gluten`, `Dairy`, `Eggs`, `Nuts`, `Peanuts`, `Soy`, `Sesame` |
@@ -398,6 +398,7 @@ eSewa:  Pending ──(verify COMPLETE)──► Paid ──(cancel)──► Re
            ▼  │ (re-initiate)
          Failed ──(auto-expire)──► Failed (order Cancelled)
 Khalti: Pending ──(lookup Completed + amount match)──► Paid ──(cancel)──► Refund Due ──(admin)──► Refunded
+Stripe (v1.5): same, verified by retrieving the Checkout Session (complete + paid + amount match)
            │  ▲   (lookup Pending/Initiated → stays Pending, "still processing")
            ▼  │ (re-initiate: new pidx)
          Failed (lookup User canceled / Expired) ──(auto-expire)──► Failed (order Cancelled)
@@ -420,7 +421,7 @@ All templates: responsive HTML (single-column, inline CSS, max-width 600 px, bra
 | Register | `emailVerification` (v1.4) | user | Welcome, "confirm your email" link `${CLIENT_URL}/verify-email/<token>`, expires in 24 hours. Replaces the `welcome` email, whose template is kept but unused |
 | Resend verification | `emailVerification` | user | Same, new token |
 | Forgot password | `passwordReset` | user | Reset link `${CLIENT_URL}/reset-password/<token>`, "expires in 30 minutes" |
-| COD order placed / eSewa or Khalti payment verified / switched to COD | `orderConfirmation` | customer | Order number, items with variant/options, **inscription highlighted** per line, fulfilment type, date + slot, address or pickup location, breakdown (subtotal, discount + code, VAT 13%, delivery, total), payment method & status, link to `/account/orders/:id` |
+| COD order placed / eSewa, Khalti or Stripe payment verified / switched to COD | `orderConfirmation` | customer | Order number, items with variant/options, **inscription highlighted** per line, fulfilment type, date + slot, address or pickup location, breakdown (subtotal, discount + code, VAT 13%, delivery, total), payment method & status, link to `/account/orders/:id` |
 | Status change (admin or customer cancel) | `orderStatusUpdate` | customer | New status, note, timeline snapshot, link to order |
 | Admin mark COD paid / refunded | `orderStatusUpdate` (payment variant) | customer | "Payment received" / "Refund processed" |
 
@@ -1132,16 +1133,16 @@ Steps:
 | `Refunded`, `Partially Refunded` | No change to `isPaid` → `409 PAYMENT_REFUNDED`. |
 
 ### 18.6 Everything else treats Khalti like eSewa
-- **Expiry job:** cancels unpaid **eSewa or Khalti** orders past `expiresAt`.
-- **`canPay`:** `paymentMethod ∈ {eSewa, Khalti} && !isPaid && status === "Pending" && expiresAt > now`.
-- **Cancellation:** cancelling a paid Khalti order → `Refund Due`; admin `mark-refunded` works the same way.
-- **switch-to-COD** (§17.7) applies to unpaid eSewa or Khalti orders.
+- **Expiry job:** cancels unpaid **eSewa, Khalti or Stripe** (v1.5) orders past `expiresAt`.
+- **`canPay`:** `paymentMethod ∈ {eSewa, Khalti, Stripe} (v1.5) && !isPaid && status === "Pending" && expiresAt > now`.
+- **Cancellation:** cancelling a paid Khalti (or Stripe) order → `Refund Due`; admin `mark-refunded` works the same way.
+- **switch-to-COD** (§17.7) applies to unpaid eSewa, Khalti or Stripe orders.
 - **Unchanged:** reorder, invoices, emails (confirmation sent on verified Khalti payment), dashboard revenue (`paymentStatus: "Paid"`), customer totals.
 - **Admin:**
-  - the orders filter accepts `paymentMethod=Khalti`, and `paymentBreakdown` gains a `Khalti` key;
+  - the orders filter accepts `paymentMethod=Khalti` (and `Stripe`), and `paymentBreakdown` gains a `Khalti` key (and `Stripe`);
   - the order drawer shows pidx, transaction ID, payer mobile and the last lookup status;
   - Store Settings gains the `khaltiEnabled` toggle and the renamed window field.
-- **Kitchen slip:** shows "Paid (Khalti)".
+- **Kitchen slip:** shows "Paid (Khalti)" / "Paid (Card)".
 - **Testability:** the Khalti HTTP client is injectable (`setKhaltiClient(fn)`, or `jest.spyOn(khaltiService, 'initiate' | 'lookup')`). Tests never hit the network.
 - **Checkout UI:** the payment selector shows "Pay with eSewa", "Pay with Khalti" and "Cash on Delivery" according to the settings toggles. Text labels only.
 - **eSewa only:** the gateway-status probe is not used for Khalti. Khalti's initiate call is itself the reachability check.
@@ -1156,3 +1157,15 @@ Overrides earlier sections where they conflict.
 - **`ORDER_EMAILS_ENABLED`** (env, boolean): default false; when `NODE_ENV=test` and unset, true. When false, order confirmation and status-update emails are not queued, sent or logged (at most one startup log line). Auth emails always go out. Kept off to preserve the Mailtrap sandbox quota.
 - **`ESEWA_ENABLED`** (env, boolean): default false; when `NODE_ENV=test` and unset, true. `esewaAvailable` = this value. The effective `esewaEnabled` = stored setting AND `esewaAvailable`, used wherever the toggle is enforced and in public and admin settings output; the stored value is never modified. When unavailable, new eSewa orders and `/payments/esewa/initiate` are refused as if the admin toggle were off; verify, status and failure for existing orders keep working; `PUT /admin/settings` ignores `esewaEnabled`; the "at least one payment method" rule uses effective values; `ESEWA_SECRET_KEY` is required at startup only when `ESEWA_ENABLED` is true.
 - **Client:** when `esewaEnabled` is false no customer-facing page offers or mentions eSewa (checkout option omitted, default method is the first enabled one, nothing shown before settings load, footer and copy mention Khalti instead); Store Settings hides the eSewa toggle when `esewaAvailable` is false; existing eSewa orders still display their method, and unpaid ones offer switching to Cash on Delivery instead of paying. A reminder banner prompts unverified users to confirm their email and resend the link.
+
+---
+
+## 20. v1.5 additions: Stripe Checkout (test mode) as a third online payment method
+
+Stripe is treated everywhere exactly like Khalti (§18.6): the `Stripe` value is added to the payment-method enums and to every place that lists Khalti (admin order filter, payment breakdown, unpaid-order expiry job, "Confirmed needs payment", switch-to-COD, `canPay`, refund-due). HTTP shapes: `API_CONTRACT.md` §12B.
+
+- **Env / settings:** `STRIPE_SECRET_KEY` (default empty). `stripeAvailable` = key present; `stripeTestMode` = key starts with `sk_test_` or `rk_test_`. Setting `stripeEnabled` (default true); the effective value = stored AND `stripeAvailable`, exposed in public and admin settings like eSewa (§19). `PUT /admin/settings` ignores `stripeEnabled` while unavailable; the "at least one payment method" rule uses effective values.
+- **Flow:** the order is created first, then a hosted Checkout Session is created (card only, NPR, `total × 100`, expires no earlier than 31 minutes from now, as Stripe's minimum is 30). The customer returns to `/payment/stripe/return`; verification retrieves the session from Stripe and trusts only that: complete + paid + currency `npr` + amount `total × 100` + matching order id. Anything else is never marked paid. Finalization is idempotent and shares the Khalti rules (stock and coupon once, late payment → Refund Due, paid after switch-to-COD handled as for Khalti).
+- **Order data:** `order.stripe` = `sessionId` (unique partial index), `url` (never serialized), `expiresAt`, `attempt`, `attempts[]`, `paymentIntentId`, `status`, `verifiedAt`. Customers see `{ sessionId, paymentIntentId, status }`; admins also see `attempts` and `verifiedAt`.
+- **Tests:** the Stripe client is swappable (`setStripeClient(fake)` / `resetStripeClient()`); under `NODE_ENV=test` the default client always fails and never touches the network.
+- **Client:** checkout offers "Pay by card" (label "Card (Stripe)" elsewhere) first and as the default when enabled, hidden when `stripeEnabled` is false, with the subtext "Visa, Mastercard and more, on Stripe's secure page". In test mode a "Test mode" badge and the note "No real money is charged" are shown. Routes: `/payment/stripe/pay/:orderId` (retry hand-off) and `/payment/stripe/return` (`session_id` → verify → order confirmation; `cancelled=1` → "Payment cancelled" with "Try again" / "Switch to Cash on Delivery"; handles 402, 502 with retry, `alreadyPaid`). Admin: order filter, drawer with payment intent id and "Check Stripe status", dashboard payment mix, Store Settings toggle (hidden with the hint "Add STRIPE_SECRET_KEY to turn on card payments" when unavailable). Order detail, confirmation and invoice show "Card"; the footer mentions card when enabled.

@@ -51,6 +51,8 @@ function toForm(s) {
     serviceableCities: [...(s.serviceableCities || [])],
     esewaAvailable: s.esewaAvailable !== false, // false = switched off on the server: no toggle, never sent back
     esewaEnabled: !!s.esewaEnabled,
+    stripeAvailable: s.stripeAvailable === true, // false = no Stripe key on the server: hint instead of the toggle
+    stripeEnabled: !!s.stripeEnabled,
     khaltiEnabled: s.khaltiEnabled !== false,
     codEnabled: !!s.codEnabled,
     defaultLeadTimeHours: str(s.defaultLeadTimeHours),
@@ -87,6 +89,7 @@ function toBody(f) {
     pricesIncludeTax: f.pricesIncludeTax,
     serviceableCities: f.serviceableCities.map((c) => c.trim()).filter(Boolean),
     ...(f.esewaAvailable && { esewaEnabled: f.esewaEnabled }),
+    ...(f.stripeAvailable && { stripeEnabled: f.stripeEnabled }),
     khaltiEnabled: f.khaltiEnabled,
     codEnabled: f.codEnabled,
     defaultLeadTimeHours: n(f.defaultLeadTimeHours),
@@ -140,7 +143,9 @@ function validate(f) {
   if (f.taxPercent === '' || !Number.isFinite(tax) || tax < 0 || tax > 50) e.taxRate = 'Percentage 0–50';
   else if (!/^\d+(\.\d{1,2})?$/.test(f.taxPercent)) e.taxRate = 'Up to 2 decimal places (e.g. 13 or 12.5)';
   if (!f.deliveryEnabled && !f.pickupEnabled) e.pickupEnabled = 'Enable delivery or pickup';
-  if (!f.esewaEnabled && !f.khaltiEnabled && !f.codEnabled) e.codEnabled = f.esewaAvailable ? 'Enable at least one of eSewa, Khalti or cash on delivery' : 'Enable Khalti or cash on delivery';
+  if (!f.stripeEnabled && !f.esewaEnabled && !f.khaltiEnabled && !f.codEnabled) {
+    e.codEnabled = `Enable at least one of ${[f.stripeAvailable && 'card', f.esewaAvailable && 'eSewa', 'Khalti'].filter(Boolean).join(', ')} or cash on delivery`;
+  }
   const cities = body.serviceableCities;
   if (f.deliveryEnabled && cities.length < 1) e.serviceableCities = 'Add at least one city while delivery is on';
   else if (cities.length > 20) e.serviceableCities = 'Up to 20 cities';
@@ -170,7 +175,7 @@ function validate(f) {
 }
 
 const SECTION_OF = (key) => {
-  if (/^(deliveryEnabled|pickupEnabled|deliveryFee|freeDelivery|minDeliveryOrder|taxRate|pricesIncludeTax|serviceableCities|esewaEnabled|khaltiEnabled|codEnabled)/.test(key)) return 'Delivery & pricing';
+  if (/^(deliveryEnabled|pickupEnabled|deliveryFee|freeDelivery|minDeliveryOrder|taxRate|pricesIncludeTax|serviceableCities|stripeEnabled|esewaEnabled|khaltiEnabled|codEnabled)/.test(key)) return 'Delivery & pricing';
   if (/^(defaultLeadTimeHours|minPrepHours|bookingWindowDays|slotCapacity|deliverySlots|pickupSlots)/.test(key)) return 'Scheduling & slots';
   if (/^(storeName|pickupAddress|storeHoursText|contact|social)/.test(key)) return 'Store info & contact';
   if (/^(announcement|seasonalBanner)/.test(key)) return 'Announcements';
@@ -336,11 +341,17 @@ function SettingsForm({ initial, meta, onSaved }) {
           {errors.deliveryEnabled && <p className="text-xs font-medium text-danger">{errors.deliveryEnabled}</p>}
         </div>
         <div className="space-y-3">
+          {form.stripeAvailable ? (
+            <Toggle label="Card payments (Stripe) enabled" checked={form.stripeEnabled} onChange={(v) => set({ stripeEnabled: v })} />
+          ) : (
+            <p className="text-xs text-muted">Add STRIPE_SECRET_KEY to turn on card payments</p>
+          )}
           {form.esewaAvailable && <Toggle label="eSewa payments enabled" checked={form.esewaEnabled} onChange={(v) => set({ esewaEnabled: v })} />}
           <Toggle label="Khalti payments enabled" checked={form.khaltiEnabled} onChange={(v) => set({ khaltiEnabled: v })} />
           <Toggle label="Cash on delivery / pay at pickup enabled" checked={form.codEnabled} onChange={(v) => set({ codEnabled: v })} />
           {errors.codEnabled && <p className="text-xs font-medium text-danger">{errors.codEnabled}</p>}
           {errors.esewaEnabled && <p className="text-xs font-medium text-danger">{errors.esewaEnabled}</p>}
+          {errors.stripeEnabled && <p className="text-xs font-medium text-danger">{errors.stripeEnabled}</p>}
           {errors.khaltiEnabled && <p className="text-xs font-medium text-danger">{errors.khaltiEnabled}</p>}
         </div>
         <NumberField label="Delivery fee" name="deliveryFee" suffix="NPR" form={form} set={set} errors={errors} />
@@ -418,7 +429,7 @@ function SettingsForm({ initial, meta, onSaved }) {
       <Section id="operations" icon={Wrench} title="Operations">
         <NumberField label="Low-stock alert threshold" name="lowStockThreshold" form={form} set={set} errors={errors} hint="Products at or below this stock show as low stock." />
         <NumberField label="Max inscription length" name="inscriptionMaxLength" suffix="chars" form={form} set={set} errors={errors} />
-        <NumberField label="Online payment window" name="onlinePaymentWindowMinutes" suffix="minutes" form={form} set={set} errors={errors} hint={`Unpaid ${form.esewaAvailable ? 'eSewa and Khalti' : 'online'} orders are cancelled after this.`} />
+        <NumberField label="Online payment window" name="onlinePaymentWindowMinutes" suffix="minutes" form={form} set={set} errors={errors} hint="Unpaid online orders are cancelled after this." />
         <fieldset>
           <legend className="label">Customers can cancel online while</legend>
           <div className="flex flex-wrap gap-3">

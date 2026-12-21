@@ -40,8 +40,8 @@ export async function initiatePayment(user, orderId, now = new Date()) {
 }
 
 /**
- * Shared by eSewa and Khalti (v1.3): atomic isPaid flip + winner-only side effects.
- * - `method`: 'eSewa' | 'Khalti' — the order's paymentMethod is set to it (a late payment on an
+ * Shared by eSewa, Khalti and Stripe (v1.3): atomic isPaid flip + winner-only side effects.
+ * - `method`: 'eSewa' | 'Khalti' | 'Stripe' — the order's paymentMethod is set to it (a late payment on an
  *   order switched to COD flips it back, SPEC §17.7).
  * - `set`: gateway-specific fields to record (e.g. 'esewa.refId', 'khalti.transactionId').
  * - `ref`: reference shown in history notes.

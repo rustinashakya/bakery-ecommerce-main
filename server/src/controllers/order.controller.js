@@ -1,6 +1,7 @@
 import { esewaService } from '../services/esewa.service.js';
 import * as cartService from '../services/cart.service.js';
 import { startFirstKhaltiAttempt } from '../services/khaltiPayment.service.js';
+import { startFirstStripeAttempt } from '../services/stripePayment.service.js';
 import * as orderService from '../services/order.service.js';
 import { computeSlots } from '../services/slot.service.js';
 import { sendSuccess } from '../utils/response.js';
@@ -32,6 +33,9 @@ export async function create(req, res) {
     // Gateway failure never loses the order: payment.paymentUrl null + payment.error (contract §10.2)
     ({ order, payment } = await startFirstKhaltiAttempt(order));
     message = payment.paymentUrl ? 'Order created. Redirecting to Khalti…' : 'Order created. Khalti is unavailable right now — retry or switch to Cash on Delivery.';
+  } else if (order.paymentMethod === 'Stripe') {
+    ({ order, payment } = await startFirstStripeAttempt(order));
+    message = payment.paymentUrl ? 'Order created. Redirecting to Stripe…' : 'Order created. Card payment is unavailable right now — retry or switch to Cash on Delivery.';
   }
   sendSuccess(res, { status: 201, message, data: { order: serializeOrder(order), payment } });
 }

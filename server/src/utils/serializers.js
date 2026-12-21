@@ -268,6 +268,12 @@ export function serializeOrder(doc, { admin = false, settings } = {}) {
       mobile: o.khalti?.mobile ?? null,
       lookupStatus: o.khalti?.lookupStatus ?? null,
     },
+    // Stripe (the checkout URL is not exposed)
+    stripe: {
+      sessionId: o.stripe?.sessionId ?? null,
+      paymentIntentId: o.stripe?.paymentIntentId ?? null,
+      status: o.stripe?.status ?? null,
+    },
     expiresAt: o.expiresAt ?? null,
     status: o.status,
     statusHistory: (o.statusHistory || []).map((h) => ({
@@ -291,6 +297,8 @@ export function serializeOrder(doc, { admin = false, settings } = {}) {
     out.esewa.attempts = (o.esewa?.attempts || []).map((a) => ({ transactionUuid: a.transactionUuid, createdAt: a.createdAt }));
     out.khalti.attempts = (o.khalti?.attempts || []).map((a) => ({ pidx: a.pidx, purchaseOrderId: a.purchaseOrderId, createdAt: a.createdAt }));
     out.khalti.verifiedAt = o.khalti?.verifiedAt ?? null;
+    out.stripe.attempts = (o.stripe?.attempts || []).map((a) => ({ sessionId: a.sessionId, attemptId: a.attemptId, createdAt: a.createdAt }));
+    out.stripe.verifiedAt = o.stripe?.verifiedAt ?? null;
     out.stockDecremented = !!o.stockDecremented;
     out.couponCounted = !!o.couponCounted;
     out.coupon = sid(o.coupon) ?? null;

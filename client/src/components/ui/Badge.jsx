@@ -1,3 +1,5 @@
+import { paymentLabel } from '../../utils/payment';
+
 const TONES = {
   neutral: 'bg-cream-dark text-ink-soft border-line',
   sage: 'bg-sage-light text-sage border-sage/20',
@@ -37,7 +39,7 @@ export function OrderStatusBadge({ status, fulfillmentType }) {
 export function PaymentStatusBadge({ status, method }) {
   return (
     <Badge tone={PAYMENT_TONES[status] || 'neutral'}>
-      {method ? `${method} · ` : ''}
+      {method ? `${paymentLabel(method)} · ` : ''}
       {status}
     </Badge>
   );

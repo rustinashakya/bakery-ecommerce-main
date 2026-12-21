@@ -13,11 +13,12 @@ import OrderItems from '../../../components/order/OrderItems';
 import OrderPricing from '../../../components/order/OrderPricing';
 import FulfillmentSummary from '../../../components/order/FulfillmentSummary';
 import useApi from '../../../hooks/useApi';
-import { esewaApi, khaltiApi, ordersApi } from '../../../api/services';
+import { esewaApi, khaltiApi, ordersApi, stripeApi } from '../../../api/services';
 import { useCart } from '../../../context/CartContext';
 import { describeSkip } from '../../../utils/cart';
 import { useSettings } from '../../../context/SettingsContext';
 import { useToast } from '../../../context/ToastContext';
+import { orderPayment, payActionLabel, paymentName } from '../../../utils/payment';
 import { formatDateTime } from '../../../utils/format';
 
 export default function OrderDetail() {
@@ -86,6 +87,20 @@ export default function OrderDetail() {
       }
       return;
     }
+    if (order.paymentMethod === 'Stripe') {
+      try {
+        await stripeApi.verify(order.stripe.sessionId);
+        toast.success('Payment confirmed — thank you!');
+        reload();
+      } catch (err) {
+        if (err.code !== 'PAYMENT_NOT_COMPLETE') toast.error(err);
+        else toast.info(err.field('stripeStatus') === 'expired' ? 'The card payment session expired without a payment.' : 'This card payment hasn’t been completed yet.');
+        if (['ORDER_EXPIRED', 'PAYMENT_NOT_COMPLETE'].includes(err.code)) reload();
+      } finally {
+        setBusy('');
+      }
+      return;
+    }
     try {
       const res = await esewaApi.status(order._id);
       if (res.data.esewaStatus === 'COMPLETE') {
@@ -102,11 +117,10 @@ export default function OrderDetail() {
     }
   };
 
-  const unpaidOnline = (order.paymentMethod === 'eSewa' || order.paymentMethod === 'Khalti') && !order.isPaid && order.status === 'Pending';
-  const esewaOff = order.paymentMethod === 'eSewa' && !!settings && !settings.esewaEnabled;
-  const canPayOnline = order.canPay && (order.paymentMethod !== 'eSewa' || !!settings?.esewaEnabled);
-  const canSwitchToCod = order.canPay && esewaOff && settings.codEnabled;
-  const canCheckKhalti = order.paymentMethod === 'Khalti' && !!order.khalti?.pidx;
+  const { online, methodOff, offMessage, payPath, canPayOnline, canSwitchToCod } = orderPayment(order, settings);
+  const unpaidOnline = online && !order.isPaid && order.status === 'Pending';
+  const canCheckStatus =
+    order.paymentMethod === 'eSewa' || (order.paymentMethod === 'Khalti' && !!order.khalti?.pidx) || (order.paymentMethod === 'Stripe' && !!order.stripe?.sessionId);
 
   return (
     <div className="space-y-6">
@@ -125,8 +139,8 @@ export default function OrderDetail() {
         </div>
         <div className="flex flex-wrap gap-2">
           {canPayOnline && (
-            <Button to={order.paymentMethod === 'Khalti' ? `/payment/khalti/pay/${order._id}` : `/payment/esewa/pay/${order._id}`} variant="sage">
-              <Wallet className="size-4" /> Pay with {order.paymentMethod}
+            <Button to={payPath} variant="sage">
+              <Wallet className="size-4" /> {payActionLabel(order.paymentMethod)}
             </Button>
           )}
           {canSwitchToCod && <SwitchToCodButton orderId={order._id} onError={reload} variant="sage" />}
@@ -148,13 +162,13 @@ export default function OrderDetail() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-honey/30 bg-honey-light p-4 text-sm text-[#7a4f0f]">
           <p className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {order.canPay && esewaOff
-              ? `eSewa payments are turned off right now. ${canSwitchToCod ? 'Switch to cash on delivery' : 'Please contact the bakery'} before ${formatDateTime(order.expiresAt)} or the order will be cancelled automatically.`
+            {order.canPay && methodOff
+              ? `${offMessage} ${canSwitchToCod ? 'Switch to cash on delivery' : 'Please contact the bakery'} before ${formatDateTime(order.expiresAt)} or the order will be cancelled automatically.`
               : order.canPay
-              ? `Awaiting ${order.paymentMethod} payment. Pay before ${formatDateTime(order.expiresAt)} or the order will be cancelled automatically.`
+              ? `Awaiting ${paymentName(order.paymentMethod)} payment. Pay before ${formatDateTime(order.expiresAt)} or the order will be cancelled automatically.`
               : 'The payment window has closed.'}
           </p>
-          {(order.paymentMethod === 'eSewa' || canCheckKhalti) && (
+          {canCheckStatus && (
             <Button size="sm" variant="secondary" onClick={checkPayment} loading={busy === 'status'}>
               <RefreshCw className="size-4" /> Already paid? Check status
             </Button>
@@ -190,7 +204,7 @@ export default function OrderDetail() {
         onConfirm={cancel}
         loading={busy === 'cancel'}
         title="Cancel this order?"
-        description={order.isPaid ? `Your ${order.paymentMethod === 'COD' ? '' : `${order.paymentMethod} `}payment will be marked for refund.` : 'We’ll release your slot and stop preparing this order.'}
+        description={order.isPaid ? `Your ${order.paymentMethod === 'COD' ? '' : `${paymentName(order.paymentMethod)} `}payment will be marked for refund.` : 'We’ll release your slot and stop preparing this order.'}
         confirmLabel="Cancel order"
       >
         <label htmlFor="cancel-reason" className="label mt-4">

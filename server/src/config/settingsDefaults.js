@@ -16,6 +16,7 @@ export const settingsDefaults = Object.freeze({
   serviceableCities: ['Kathmandu', 'Lalitpur', 'Bhaktapur'],
   esewaEnabled: true,
   khaltiEnabled: true,
+  stripeEnabled: true,
   codEnabled: true,
 
   // Scheduling & slots
@@ -50,7 +51,7 @@ export const settingsDefaults = Object.freeze({
   lowStockThreshold: 5,
   inscriptionMaxLength: 60,
   customerCancellableStatuses: ['Pending'],
-  // v1.3: applies to every online method (eSewa and Khalti); was esewaPaymentWindowMinutes
+  // v1.3: applies to every online method (eSewa, Khalti and Stripe); was esewaPaymentWindowMinutes
   onlinePaymentWindowMinutes: 30,
 });
 

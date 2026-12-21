@@ -138,6 +138,13 @@ export const khaltiApi = {
   verify: (pidx) => api.post('/payments/khalti/verify', { pidx }).then((r) => ({ status: r.status, ...r.data })),
 };
 
+// Payments — Stripe Checkout (hosted page)
+export const stripeApi = {
+  initiate: (orderId) => unwrap(api.post('/payments/stripe/initiate', { orderId })),
+  /** No auth required — the server asks Stripe about the session. */
+  verify: (sessionId) => unwrap(api.post('/payments/stripe/verify', { sessionId })),
+};
+
 // §13 Admin
 export const adminApi = {
   stats: (range = '7d') => unwrap(api.get('/admin/stats', { params: { range } })),

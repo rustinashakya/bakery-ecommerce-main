@@ -44,9 +44,9 @@ export async function createOrder(user, body, now = new Date()) {
   if (fulfillmentType === 'delivery' ? !settings.deliveryEnabled : !settings.pickupEnabled) {
     throw new AppError(400, 'FULFILLMENT_UNAVAILABLE', `${fulfillmentType === 'delivery' ? 'Delivery' : 'Pickup'} is currently unavailable`);
   }
-  const methodEnabled = { eSewa: settings.esewaEnabled, Khalti: settings.khaltiEnabled, COD: settings.codEnabled };
+  const methodEnabled = { eSewa: settings.esewaEnabled, Khalti: settings.khaltiEnabled, Stripe: settings.stripeEnabled, COD: settings.codEnabled };
   if (!methodEnabled[paymentMethod]) {
-    throw new AppError(400, 'PAYMENT_METHOD_UNAVAILABLE', `${paymentMethod === 'COD' ? 'Cash on Delivery' : paymentMethod} is currently unavailable`);
+    throw new AppError(400, 'PAYMENT_METHOD_UNAVAILABLE', `${{ COD: 'Cash on Delivery', Stripe: 'Card payment' }[paymentMethod] || paymentMethod} is currently unavailable`);
   }
   if (!slotsFor(settings, fulfillmentType).includes(timeSlot)) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Invalid request data', [
@@ -209,7 +209,7 @@ export async function createOrder(user, body, now = new Date()) {
   // Atomic clear (not a versioned save) so a concurrent cart edit can't make checkout fail.
   await Cart.updateOne({ _id: cart._id }, { $set: { items: [], couponCode: null }, $inc: { __v: 1 } });
 
-  // 9. Email (COD now; eSewa / Khalti at verified payment). Khalti initiate runs in the controller.
+  // 9. Email (COD now; online methods at verified payment). Khalti / Stripe initiate runs in the controller.
   if (isCOD) notify.orderConfirmation(order);
   return order;
 }
@@ -271,7 +271,7 @@ const switchNote = (method) => `Payment method switched from ${method} to Cash o
 
 /** Map an order's state to the §10.7 precondition error (in the contract's order). */
 function switchToCodError(order, settings, now) {
-  if (!isOnlineMethod(order.paymentMethod)) return new AppError(400, 'INVALID_PAYMENT_METHOD', 'Only unpaid eSewa or Khalti orders can be switched');
+  if (!isOnlineMethod(order.paymentMethod)) return new AppError(400, 'INVALID_PAYMENT_METHOD', 'Only unpaid online-payment orders can be switched');
   if (order.isPaid) return new AppError(409, 'ORDER_ALREADY_PAID', 'This order is already paid');
   if (order.status !== 'Pending') return new AppError(409, 'ORDER_NOT_PAYABLE', 'This order can no longer be changed');
   if (!order.expiresAt || order.expiresAt <= now) return new AppError(410, 'ORDER_EXPIRED', 'The payment window for this order has expired');
@@ -442,7 +442,7 @@ export async function markRefunded(admin, orderId, note = '', now = new Date()) 
 }
 
 /**
- * Auto-cancel unpaid online (eSewa / Khalti) orders past expiresAt (SPEC §8.1). No email. Returns number expired.
+ * Auto-cancel unpaid online (eSewa / Khalti / Stripe) orders past expiresAt (SPEC §8.1). No email. Returns number expired.
  * Scheduled every 5 minutes from server.js only.
  */
 export async function expireStaleEsewaOrders(now = new Date()) {

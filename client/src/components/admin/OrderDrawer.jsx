@@ -10,9 +10,9 @@ import OrderPricing from '../order/OrderPricing';
 import FulfillmentSummary from '../order/FulfillmentSummary';
 import KitchenItems from '../order/KitchenItems';
 import useApi from '../../hooks/useApi';
-import { adminApi, esewaApi, khaltiApi, ordersApi } from '../../api/services';
+import { adminApi, esewaApi, khaltiApi, ordersApi, stripeApi } from '../../api/services';
 import { useToast } from '../../context/ToastContext';
-import { allowedNextStatuses } from '../../config/business';
+import { ONLINE_PAYMENT_METHODS, allowedNextStatuses } from '../../config/business';
 import { formatDateTime, formatScheduledDate, formatSlot } from '../../utils/format';
 
 export default function OrderDrawer({ orderId, onClose, onChanged }) {
@@ -41,7 +41,7 @@ export default function OrderDrawer({ orderId, onClose, onChanged }) {
     }
   };
 
-  const isOnline = order?.paymentMethod === 'eSewa' || order?.paymentMethod === 'Khalti';
+  const isOnline = ONLINE_PAYMENT_METHODS.includes(order?.paymentMethod);
   const options = allowedNextStatuses(order).filter((s) => !(s === 'Confirmed' && isOnline && !order.isPaid));
   const updateStatus = async () => {
     if (!nextStatus) return;
@@ -124,6 +124,37 @@ export default function OrderDrawer({ orderId, onClose, onChanged }) {
                   </Button>
                 </div>
               )}
+              {order.paymentMethod === 'Stripe' && !order.isPaid && order.status === 'Pending' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                  <span>Awaiting card payment — can’t be confirmed until paid.</span>
+                  {order.stripe?.sessionId && (
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      loading={busy === 'stripe'}
+                      onClick={() =>
+                        apply('stripe', () =>
+                          stripeApi
+                            .verify(order.stripe.sessionId)
+                            .then(() => {
+                              reload();
+                              return { message: 'Card payment confirmed' };
+                            })
+                            .catch((err) => {
+                              if (err.code === 'PAYMENT_NOT_COMPLETE') {
+                                reload();
+                                return { message: `Stripe status: ${err.field('stripeStatus') || 'not completed'}` };
+                              }
+                              throw err;
+                            }),
+                        )
+                      }
+                    >
+                      Check Stripe status
+                    </Button>
+                  )}
+                </div>
+              )}
               {order.paymentMethod === 'Khalti' && !order.isPaid && order.status === 'Pending' && (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                   <span>Awaiting Khalti payment — can’t be confirmed until paid.</span>
@@ -173,7 +204,7 @@ export default function OrderDrawer({ orderId, onClose, onChanged }) {
                   <div className="flex w-full flex-wrap items-end gap-2">
                     <label className="min-w-56 flex-1 text-sm">
                       <span className="label">Refund note (optional)</span>
-                      <input className="input" value={refundNote} maxLength={300} onChange={(e) => setRefundNote(e.target.value)} placeholder={`Refunded via ${order.paymentMethod === 'Khalti' ? 'Khalti' : 'eSewa'} merchant portal, ref …`} />
+                      <input className="input" value={refundNote} maxLength={300} onChange={(e) => setRefundNote(e.target.value)} placeholder={order.paymentMethod === 'Stripe' ? 'Refunded in the Stripe dashboard, ref …' : `Refunded via ${order.paymentMethod === 'Khalti' ? 'Khalti' : 'eSewa'} merchant portal, ref …`} />
                     </label>
                     <Button
                       size="sm"
@@ -221,6 +252,22 @@ export default function OrderDrawer({ orderId, onClose, onChanged }) {
           <section className="card p-4" aria-label="Pricing">
             <OrderPricing order={order} />
             {order.esewa?.refId && <p className="mt-3 text-xs text-muted">eSewa ref {order.esewa.refId} · txn {order.esewa.transactionCode}</p>}
+            {order.stripe?.sessionId && (
+              <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl bg-cream px-3 py-2 text-xs" aria-label="Stripe details">
+                <dt className="text-muted">Payment intent</dt>
+                <dd className="break-all font-mono">{order.stripe.paymentIntentId || '—'}</dd>
+                <dt className="text-muted">Checkout session</dt>
+                <dd className="break-all font-mono">{order.stripe.sessionId}</dd>
+                <dt className="text-muted">Stripe status</dt>
+                <dd>{order.stripe.status || '—'}</dd>
+                {order.stripe.attempts?.length > 1 && (
+                  <>
+                    <dt className="text-muted">Attempts</dt>
+                    <dd>{order.stripe.attempts.length}</dd>
+                  </>
+                )}
+              </dl>
+            )}
             {order.khalti && (order.khalti.pidx || order.khalti.transactionId) && (
               <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl bg-cream px-3 py-2 text-xs" aria-label="Khalti details">
                 <dt className="text-muted">Khalti pidx</dt>

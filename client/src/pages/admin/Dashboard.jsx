@@ -171,7 +171,7 @@ export default function Dashboard() {
           )}
           {data?.paymentBreakdown && (
             <p className="mt-5 border-t border-line pt-3 text-xs text-muted">
-              Payment mix: eSewa {data.paymentBreakdown.eSewa ?? 0} · Khalti {data.paymentBreakdown.Khalti ?? 0} · COD {data.paymentBreakdown.COD ?? 0}
+              Payment mix: Card {data.paymentBreakdown.Stripe ?? 0} · eSewa {data.paymentBreakdown.eSewa ?? 0} · Khalti {data.paymentBreakdown.Khalti ?? 0} · COD {data.paymentBreakdown.COD ?? 0}
             </p>
           )}
         </section>

@@ -13,6 +13,7 @@ import khaltiRoutes from './khalti.routes.js';
 import paymentRoutes from './payment.routes.js';
 import productRoutes from './product.routes.js';
 import reviewRoutes from './review.routes.js';
+import stripeRoutes from './stripe.routes.js';
 import wishlistRoutes from './wishlist.routes.js';
 
 const router = Router();
@@ -42,6 +43,7 @@ router.use('/orders', orderRoutes);
 router.use('/reviews', reviewRoutes);
 router.use('/payments/esewa', paymentRoutes);
 router.use('/payments/khalti', khaltiRoutes);
+router.use('/payments/stripe', stripeRoutes);
 router.use('/admin', adminRoutes);
 
 export default router;
